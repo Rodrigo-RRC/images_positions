@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Por que os ângulos têm sinal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --bg: #f4f6f9; --surface: #ffffff; --fg: #1a1f29; --muted: #5a6474; --line: #d8dde5;
+  --neg: #d4443b; --pos: #2d6ad3; --ok: #24924a; --bad: #d4443b; --hl: #e9a21b; --hl-bg: #fdf3dc;
+  --head: #edcfb4; --head-dark: #a77a5a; --cam: #8a93a3; --zona: rgba(36,146,74,.16);
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #11141a; --surface: #191d25; --fg: #e7eaf0; --muted: #9ba4b3; --line: #2b313c;
+  --neg: #ff6a60; --pos: #6b9dff; --ok: #4ccb73; --bad: #ff6a60; --hl: #f4bd45; --hl-bg: #3a2f17;
+  --head: #c9a284; --head-dark: #6e5040; --cam: #6c7586; --zona: rgba(76,203,115,.16);
+  color-scheme: dark;
+} }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px 48px; }
+header { padding: 28px 0 8px; }
+h1 { font-family: var(--font-display); font-size: clamp(1.5rem, 3.2vw, 2.1rem); margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-family: var(--font-display); font-size: 1.25rem; margin: 0 0 4px; }
+.lead, .hint { color: var(--muted); margin: 0; max-width: 72ch; }
+.hint { font-size: 13px; }
+section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 22px; align-items: start; }
+@media (max-width: 860px) { section { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+svg { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 10px; touch-action: none; cursor: grab; }
+.botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+button { font: 600 13px var(--font-body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button.ativo { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+input[type=range] { width: 100%; accent-color: var(--fg); margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+td.num { font-family: var(--font-mono); font-size: 18px; font-weight: 600; white-space: nowrap; }
+.ok { color: var(--ok); font-weight: 600; }
+.bad { color: var(--bad); font-weight: 600; }
+.nota { background: var(--hl-bg); border-left: 3px solid var(--hl); padding: 10px 12px; border-radius: 6px; margin-top: 10px; }
+code { font-family: var(--font-mono); font-size: .92em; }
+.grande { font-family: var(--font-mono); font-size: 26px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Por que os ângulos vão de −180° a +180° (e o yaw de −90° a +90°)</h1>
+  <p class="lead">O número do ângulo diz <b>quanto</b> a cabeça girou. O sinal diz <b>para qual lado</b>. Mexa nas cenas e compare as três formas de escrever o mesmo giro.</p>
+</header>
+
+<!-- Cena 1: o sinal guarda o lado -->
+<section>
+  <div class="card">
+    <h2>Cena 1 · Cabeça vista de cima</h2>
+    <p class="hint">A câmera fica embaixo. Arraste a cabeça ou use o controle. A faixa verde é o limite de ±15° do guardrail.</p>
+    <svg id="cena1" viewBox="-160 -150 320 320" aria-label="Cabeça vista de cima girando"></svg>
+    <input id="yaw" type="range" min="-180" max="180" step="1" value="30" aria-label="Giro da cabeça em graus">
+    <div class="botoes">
+      <button data-yaw="-30">30° para a esquerda</button>
+      <button data-yaw="30">30° para a direita</button>
+      <button data-yaw="-10">10° para a esquerda</button>
+      <button data-yaw="0">De frente</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>O mesmo giro, escrito de três jeitos</h2>
+    <table>
+      <thead><tr><th>Jeito de escrever</th><th>Valor</th><th>Guardrail ±15°</th></tr></thead>
+      <tbody>
+        <tr><td><b>Com sinal</b><br><span class="hint">−180 a +180 (o que usamos)</span></td><td class="num" id="v1"></td><td id="g1"></td></tr>
+        <tr><td><b>Só o tamanho</b><br><span class="hint">0 a 180</span></td><td class="num" id="v2"></td><td id="g2"></td></tr>
+        <tr><td><b>Volta inteira</b><br><span class="hint">0 a 360</span></td><td class="num" id="v3"></td><td id="g3"></td></tr>
+      </tbody>
+    </table>
+    <div class="nota" id="explica1"></div>
+  </div>
+</section>
+
+<!-- Cena 2: por que o yaw para em 90 -->
+<section>
+  <div class="card">
+    <h2>Cena 2 · O que o <code>atan2</code> enxerga</h2>
+    <p class="hint">O <code>atan2(seno, cosseno)</code> olha um ponto no círculo e devolve o ângulo dele. Arraste o ponto.</p>
+    <svg id="cena2" viewBox="-150 -150 300 300" aria-label="Círculo com ponto e ângulo do atan2"></svg>
+    <div class="botoes">
+      <button id="modoLivre" class="ativo">Cosseno com sinal (pitch e roll)</button>
+      <button id="modoYaw">Cosseno sempre positivo (yaw, por causa do <code>hypot</code>)</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Resultado ao vivo</h2>
+    <table>
+      <tbody>
+        <tr><td>seno (altura do ponto)</td><td class="num" id="sen"></td></tr>
+        <tr><td>cosseno (posição para o lado)</td><td class="num" id="cos"></td></tr>
+        <tr><td><code>atan2(seno, cosseno)</code></td><td class="num" id="ang"></td></tr>
+      </tbody>
+    </table>
+    <div class="nota" id="explica2"></div>
+  </div>
+</section>
+</div>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, pai) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (pai) pai.appendChild(e); return e; };
+const rad = g => g * Math.PI / 180;
+const fmt = g => (g > 0 ? "+" : g < 0 ? "−" : "") + Math.abs(g) + "°";
+
+/* ---------- Cena 1 ---------- */
+const s1 = document.getElementById("cena1");
+const R = 70;
+// zona de ±15° (a partir de "nariz para baixo", rumo à câmera)
+const zona = (a) => [Math.sin(rad(a)) * 130, Math.cos(rad(a)) * 130];
+const [zx1, zy1] = zona(-15), [zx2, zy2] = zona(15);
+el("path", { d: `M0 0 L${zx1} ${zy1} A130 130 0 0 0 ${zx2} ${zy2} Z`, fill: "var(--zona)" }, s1);
+el("circle", { cx: 0, cy: 0, r: 130, fill: "none", stroke: "var(--line)", "stroke-dasharray": "3 5" }, s1);
+// arco do ângulo
+const arco = el("path", { fill: "none", "stroke-width": 4, "stroke-linecap": "round" }, s1);
+// câmera
+el("rect", { x: -18, y: 140, width: 36, height: 20, rx: 4, fill: "var(--cam)" }, s1);
+el("text", { x: 0, y: 136, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)" }, s1).textContent = "câmera";
+el("text", { x: -150, y: 150, "font-size": 12, fill: "var(--neg)", "font-weight": 600 }, s1).textContent = "← esquerda (−)";
+el("text", { x: 150, y: 150, "text-anchor": "end", "font-size": 12, fill: "var(--pos)", "font-weight": 600 }, s1).textContent = "direita (+) →";
+// cabeça
+const cabeca = el("g", {}, s1);
+el("ellipse", { cx: -R, cy: 0, rx: 9, ry: 16, fill: "var(--head-dark)" }, cabeca);
+el("ellipse", { cx: R, cy: 0, rx: 9, ry: 16, fill: "var(--head-dark)" }, cabeca);
+el("circle", { cx: 0, cy: 0, r: R, fill: "var(--head)", stroke: "var(--head-dark)", "stroke-width": 2 }, cabeca);
+el("path", { d: `M-14 ${R - 4} L0 ${R + 22} L14 ${R - 4} Z`, fill: "var(--head)", stroke: "var(--head-dark)", "stroke-width": 2 }, cabeca);
+el("circle", { cx: -22, cy: 40, r: 5, fill: "var(--head-dark)" }, cabeca);
+el("circle", { cx: 22, cy: 40, r: 5, fill: "var(--head-dark)" }, cabeca);
+const rotulo = el("text", { x: 0, y: -100, "text-anchor": "middle", "font-size": 22, "font-weight": 700, "font-family": "JetBrains Mono, monospace" }, s1);
+
+const slider = document.getElementById("yaw");
+function desenha1(y) {
+  y = Math.round(y);
+  slider.value = y;
+  // yaw + = rosto para a direita de quem olha → nariz vai para a direita da tela
+  cabeca.setAttribute("transform", `rotate(${-y})`);
+  const cor = y < 0 ? "var(--neg)" : y > 0 ? "var(--pos)" : "var(--muted)";
+  const r = 100, [ax, ay] = [Math.sin(rad(y)) * r, Math.cos(rad(y)) * r];
+  arco.setAttribute("d", y === 0 ? "" : `M0 ${r} A${r} ${r} 0 ${Math.abs(y) > 180 ? 1 : 0} ${y > 0 ? 0 : 1} ${ax} ${ay}`);
+  arco.setAttribute("stroke", cor);
+  rotulo.textContent = fmt(y); rotulo.setAttribute("fill", cor);
+
+  const semSinal = Math.abs(y), volta = (y + 360) % 360;
+  document.getElementById("v1").textContent = fmt(y);
+  document.getElementById("v2").textContent = semSinal + "°";
+  document.getElementById("v3").textContent = volta + "°";
+  const g = (ok, txt) => `<span class="${ok ? "ok" : "bad"}">${ok ? "aprova" : "reprova"}</span><br><span class="hint">${txt}</span>`;
+  const okReal = Math.abs(y) <= 15;
+  document.getElementById("g1").innerHTML = g(okReal, `|${y}| ≤ 15`);
+  document.getElementById("g2").innerHTML = g(semSinal <= 15, `${semSinal} ≤ 15`);
+  document.getElementById("g3").innerHTML = g(volta <= 15, `${volta} ≤ 15` + ((volta <= 15) !== okReal ? " <b>(errado!)</b>" : ""));
+
+  let t;
+  if (y === 0) t = "De frente, os três jeitos dão 0°. A diferença aparece quando a cabeça gira.";
+  else if (volta > 180 && Math.abs(y) <= 15) t = `<b>Volta inteira falha aqui.</b> Um giro pequeno de ${Math.abs(y)}° para a esquerda vira <b>${volta}°</b>. Parece quase uma volta completa, e o guardrail reprova uma foto boa. Com sinal, é só <b>${fmt(y)}</b>.`;
+  else t = `<b>Só o tamanho perde o lado.</b> ${semSinal}° para a esquerda e ${semSinal}° para a direita viram o mesmo número: <b>${semSinal}°</b>. Clique nos dois botões de 30° e compare: com sinal, um é <b>−30°</b> e o outro <b>+30°</b>.`;
+  document.getElementById("explica1").innerHTML = t;
+}
+slider.addEventListener("input", () => desenha1(+slider.value));
+document.querySelectorAll("[data-yaw]").forEach(b => b.addEventListener("click", () => desenha1(+b.dataset.yaw)));
+function arrasta(svg, fn) {
+  let ativo = false;
+  const pos = ev => { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  svg.addEventListener("pointerdown", ev => { ativo = true; svg.setPointerCapture(ev.pointerId); fn(pos(ev)); });
+  svg.addEventListener("pointermove", ev => { if (ativo) fn(pos(ev)); });
+  svg.addEventListener("pointerup", () => ativo = false);
+}
+arrasta(s1, p => desenha1(Math.atan2(p.x, p.y) * 180 / Math.PI));
+desenha1(30);
+
+/* ---------- Cena 2 ---------- */
+const s2 = document.getElementById("cena2");
+const C = 110;
+const meia = el("path", { d: `M0 -${C + 20} A${C + 20} ${C + 20} 0 0 1 0 ${C + 20} Z`, fill: "var(--zona)", opacity: 0 }, s2);
+el("line", { x1: -140, y1: 0, x2: 140, y2: 0, stroke: "var(--line)" }, s2);
+el("line", { x1: 0, y1: -140, x2: 0, y2: 140, stroke: "var(--line)" }, s2);
+el("circle", { cx: 0, cy: 0, r: C, fill: "none", stroke: "var(--muted)", "stroke-width": 1.5 }, s2);
+for (const [a, txt] of [[0, "0°"], [90, "+90°"], [-90, "−90°"], [180, "±180°"]]) {
+  const x = Math.cos(rad(a)) * (C + 14), y = -Math.sin(rad(a)) * (C + 14);
+  el("text", { x, y: y + 4, "text-anchor": a === 0 ? "start" : a === 180 ? "end" : "middle", "font-size": 11, fill: "var(--muted)" }, s2).textContent = txt;
+}
+const arco2 = el("path", { fill: "none", "stroke-width": 4, "stroke-linecap": "round" }, s2);
+const fantasma = el("circle", { r: 7, fill: "none", stroke: "var(--muted)", "stroke-dasharray": "3 3" }, s2);
+const linhaSen = el("line", { stroke: "var(--hl)", "stroke-width": 3 }, s2);
+const linhaCos = el("line", { stroke: "var(--ok)", "stroke-width": 3 }, s2);
+const raio = el("line", { x1: 0, y1: 0, stroke: "var(--fg)", "stroke-width": 2 }, s2);
+const ponto = el("circle", { r: 9, fill: "var(--fg)" }, s2);
+
+let modoYaw = false, angAlvo = 135;
+function desenha2(a) {
+  angAlvo = a;
+  let sen = Math.sin(rad(a)), cos = Math.cos(rad(a));
+  const cosUsado = modoYaw ? Math.abs(cos) : cos;
+  const res = Math.round(Math.atan2(sen, cosUsado) * 180 / Math.PI);
+  const px = cosUsado * C, py = -sen * C;
+  ponto.setAttribute("cx", px); ponto.setAttribute("cy", py);
+  raio.setAttribute("x2", px); raio.setAttribute("y2", py);
+  linhaSen.setAttribute("x1", px); linhaSen.setAttribute("y1", 0); linhaSen.setAttribute("x2", px); linhaSen.setAttribute("y2", py);
+  linhaCos.setAttribute("x1", 0); linhaCos.setAttribute("y1", 0); linhaCos.setAttribute("x2", px); linhaCos.setAttribute("y2", 0);
+  const espelhou = modoYaw && cos < 0;
+  fantasma.setAttribute("opacity", espelhou ? 1 : 0);
+  fantasma.setAttribute("cx", cos * C); fantasma.setAttribute("cy", py);
+  meia.setAttribute("opacity", modoYaw ? 1 : 0);
+  const r = 40, cor = res < 0 ? "var(--neg)" : "var(--pos)";
+  arco2.setAttribute("d", res === 0 ? "" : `M${r} 0 A${r} ${r} 0 0 ${res > 0 ? 0 : 1} ${Math.cos(rad(res)) * r} ${-Math.sin(rad(res)) * r}`);
+  arco2.setAttribute("stroke", cor);
+  document.getElementById("sen").textContent = sen.toFixed(2);
+  document.getElementById("cos").textContent = cosUsado.toFixed(2);
+  document.getElementById("ang").innerHTML = `<span style="color:${cor}">${fmt(res)}</span>`;
+  document.getElementById("explica2").innerHTML = modoYaw
+    ? (espelhou
+        ? `O ponto tracejado é onde você puxou. Como o cosseno do yaw vem de <code>hypot</code> (uma raiz quadrada, que nunca dá negativo), o ponto é <b>empurrado para a metade direita</b>. Por isso o yaw <b>nunca passa de ±90°</b>.`
+        : `Com o cosseno sempre positivo, o ponto só anda na <b>metade verde</b>, de −90° a +90°. Tente puxar o ponto para a esquerda.`)
+    : `Aqui o cosseno pode ser negativo, então o ponto anda pelo círculo inteiro e o <code>atan2</code> devolve de <b>−180° a +180°</b>. Em cima é +, embaixo é −. É assim no pitch e no roll.`;
+}
+arrasta(s2, p => desenha2(Math.atan2(-p.y, p.x) * 180 / Math.PI));
+document.getElementById("modoLivre").onclick = () => { modoYaw = false; ativa(); };
+document.getElementById("modoYaw").onclick = () => { modoYaw = true; ativa(); };
+function ativa() {
+  document.getElementById("modoLivre").classList.toggle("ativo", !modoYaw);
+  document.getElementById("modoYaw").classList.toggle("ativo", modoYaw);
+  desenha2(angAlvo);
+}
+desenha2(135);
+</script>
+</body>
+</html>

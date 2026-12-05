@@ -59,8 +59,10 @@ OSError: libGLESv2.so.2: cannot open shared object file: No such file or directo
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install mediapipe
+pip install mediapipe kagglehub scipy
 ```
+
+- `kagglehub` baixa o dataset do benchmark (passo 5.6); `scipy` lê as anotações dele, que vêm em arquivos `.mat` do MATLAB (passo 5.7).
 
 O `mediapipe` já instala as dependências de que o projeto precisa, entre elas `numpy` e `opencv-contrib-python`.
 
@@ -265,7 +267,7 @@ for caminho in sorted(Path("data").glob("*.jpg")):
 - `Path("data").glob("*.jpg")` lista os arquivos `.jpg` da pasta, e `sorted` garante sempre a mesma ordem.
 - Se a imagem não tem rosto, o script imprime o motivo e usa `continue` para seguir para a próxima, sem quebrar o laço.
 
-## Passo 5: Benchmark de precisão *(planejamento)*
+## Passo 5: Benchmark de precisão *(em andamento)*
 
 Antes de definir os limites do guardrail, é preciso saber **quanto o MediaPipe erra**.
 Um limite de ±5° só faz sentido se o modelo medir os ângulos com erro bem menor que 5°: se ele erra 4°, uma foto com pitch real de 8° pode ser medida como 4° e aprovada por engano.
@@ -325,6 +327,7 @@ Consequências para este projeto:
 - **Não pode ser publicado:** as imagens dos datasets, nem prints com rostos delas. Os exemplos visuais do README usam apenas fotos próprias. A pasta `data/` fica fora do Git (`.gitignore`).
 - **Uso comercial futuro:** exigiria refazer o benchmark com um dataset de licença comercial ou com fotos próprias tiradas com consentimento. A LGPD classifica dado biométrico como **dado pessoal sensível** (art. 5º, II), o que exige consentimento específico.
 - **Código e modelo:** o MediaPipe e o modelo `face_landmarker.task` usam a licença Apache 2.0, que permite uso comercial. A restrição está só nos datasets.
+- **Cópia do Kaggle:** a página da cópia usada (passo 5.6) marca a licença como Apache 2.0. Quem faz o upload não pode mudar a licença das fotos, que vêm do AFLW original; por isso o projeto segue a restrição de pesquisa não comercial. A página oficial do AFLW estava fora do ar em dezembro de 2026, então os termos originais não puderam ser relidos; na dúvida, vale a regra mais restritiva.
 
 > Esta seção resume as licenças para orientar o projeto. Não é um parecer jurídico.
 
@@ -342,13 +345,140 @@ O guardrail terá dois perfis. Os valores de partida vêm de normas e serão rev
 
 > Os valores das normas vêm de fontes secundárias (NIST e documentos de trabalho da ICAO), porque o texto das normas ISO é pago. As fontes estão em [Referências](#referências).
 
+### 5.6 Download do dataset
+
+O link oficial do zip, na [página do projeto 3DDFA](http://www.cbsr.ia.ac.cn/users/xiangyuzhu/projects/3DDFA/main.htm), retorna **404**. Por isso o script do TensorFlow Datasets para o AFLW2000-3D, que baixa desse link, também não funciona mais.
+O download usa uma cópia pública no Kaggle, [`mohamedadlyi/aflw2000-3d`](https://www.kaggle.com/datasets/mohamedadlyi/aflw2000-3d), com a biblioteca oficial `kagglehub`.
+
+Script: [`scripts/00_baixar_dataset_aflw2000-3d.py`](scripts/00_baixar_dataset_aflw2000-3d.py). Execute a partir da raiz do projeto:
+
+```bash
+python scripts/00_baixar_dataset_aflw2000-3d.py
+```
+
+- **`output_dir='data/AFLW2000-3D'`**: sem esse parâmetro, o `kagglehub` salva num cache oculto (`~/.cache/kagglehub/`). Com ele, os arquivos ficam dentro do projeto, em `data/`, que está no `.gitignore`.
+- O `kagglehub` baixa e descompacta. Ao terminar, cria um arquivo vazio, `.complete/.../bundle.complete`, que marca o download como concluído: rodar o script de novo não baixa tudo outra vez.
+
+Estrutura depois do download (o zip já traz a pasta `AFLW2000/`):
+
+```text
+data/AFLW2000-3D/AFLW2000/
+├── Code/             # código MATLAB dos autores (visualização 3D)
+├── image00002.jpg    # foto 450×450, colorida
+├── image00002.mat    # anotações da mesma foto
+└── ...               # 2.000 pares .jpg + .mat
+```
+
+**O que o dataset oferece e o que o projeto usa:** cada `.mat` traz os 68 pontos 3D do rosto (`pt3d_68`), parâmetros do modelo 3D (forma, expressão, textura, luz) e a pose da cabeça (`Pose_Para`). O benchmark usa **só a pose**: os 68 pontos seguem outro padrão de marcação e não correspondem aos 478 pontos do MediaPipe.
+
+**Rostos não detectados:** a descrição do dataset no Kaggle avisa que as poses são muito variadas e que detectores de rosto baseados em redes neurais muitas vezes falham nelas. O detector do MediaPipe foi feito para rostos de frente: a [documentação](https://developers.google.com/edge/mediapipe/solutions/vision/face_detector) diz que ele é *"optimized for front-facing phone camera images at short range"*, e o [model card](https://huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range) resume a faixa de projeto em pitch e roll até ±45° e yaw até ±90°.
+
+Sem rosto detectado não existe ângulo medido, então não há erro a calcular. Mesmo assim, essas fotos **não são descartadas sem registro**: o guardrail reprova foto sem rosto (passo 3), e essa também é uma decisão. A pose real do `.mat` define a categoria:
+
+| MediaPipe achou o rosto? | Pose real (do `.mat`) | Categoria | Uso no benchmark |
+|---|---|---|---|
+| Sim | qualquer | detectada | entra no MAE e no RMSE |
+| Não | dentro do limite | não detectada, pose real **dentro** do limite | contagem à parte |
+| Não | fora do limite | não detectada, pose real **fora** do limite | contagem à parte: reprovar era a decisão certa |
+
+- **Por que "dentro do limite" não conta como erro:** os limites do guardrail (no máximo ±20°) estão bem dentro da faixa de projeto do detector, então a pose não explica a falha. Sobram duas causas: foto ruim (escura, borrada, rosto coberto, limitações citadas no model card) ou erro do modelo. O AFLW2000-3D anota só a pose, não a qualidade da foto, então o benchmark sozinho não separa os dois casos. Se essa categoria for grande, alguns exemplos serão inspecionados localmente (sem publicar as imagens).
+- **"Dentro do limite" depende do perfil:** um yaw real de 10° está dentro no perfil *cadastro* (±15°) e fora no perfil *documento* (±5°). A separação é feita para cada perfil.
+- **Métricas:** taxa de detecção (fotos com rosto encontrado ÷ 2.000), MAE e RMSE.
+
+### 5.7 Lendo a pose real de uma foto
+
+Script: [`scripts/03_ler_pose_aflw2000.py`](scripts/03_ler_pose_aflw2000.py). Antes de rodar o benchmark nas 2.000 fotos, ele abre **um único** `.mat` para entender o formato.
+
+```bash
+python scripts/03_ler_pose_aflw2000.py
+```
+
+Saída:
+
+```text
+Pitch: -22.874238643575588, Yaw: 1.044306042017331, Roll: 4.908885557905314
+```
+
+Conteúdo bruto do `Pose_Para` (`print(mat['Pose_Para'])`, comentado no script):
+
+```text
+[[-3.9923078e-01  1.8226579e-02  8.5676216e-02  2.3146532e+02
+   2.6206659e+02 -1.0279360e+02  1.5874623e-03]]
+```
+
+O `Pose_Para` é uma tabela de **1 linha e 7 colunas** (`.shape` = `(1, 7)`). Por isso o acesso tem dois índices: `mat['Pose_Para'][0][0]` é a linha 0, coluna 0. O significado de cada coluna está comentado no código dos próprios autores, em `Code/main_show_with_BFM.m`:
+
+| Coluna (Python) | Valor | Significado |
+|-----------------|-------|-------------|
+| 0 | −0,399 | **pitch**, em radianos |
+| 1 | 0,018 | **yaw**, em radianos |
+| 2 | 0,086 | **roll**, em radianos |
+| 3, 4, 5 | 231, 262, −103 | posição da cabeça (translação) |
+| 6 | 0,0016 | escala |
+
+- O MATLAB conta a partir de 1 e o Python a partir de 0: o pitch é `Pose_Para(1)` no código dos autores e coluna `0` no script.
+- `math.degrees` converte os ângulos para graus, a mesma função usada no passo 4.
+### 5.8 Conferência da convenção de sinais
+
+**Por que conferir:** o benchmark subtrai o ângulo real do ângulo medido. Se o dataset chamar de +30° o que o projeto chama de −30°, o erro calculado seria 60° sem o modelo ter errado nada. Os dois lados precisam usar a mesma [convenção do projeto](#objetivo).
+
+**Por que não está na documentação:** o dataset não descreve a convenção em texto. O código dos autores (`Code/RotationMatrix.m`) mostra como a matriz é montada a partir dos três ângulos, mas não diz para onde aponta cada eixo da imagem (por exemplo, se o y aponta para cima ou para baixo). Sem isso, a fórmula não diz qual lado é positivo. Por isso a conferência é feita com fotos, comparando com o MediaPipe, como no [passo 4.4](#44-ajuste-de-sinais).
+
+**Primeira foto (`image00002`):**
+
+| | Real (`.mat`) | MediaPipe | Conclusão |
+|---|---|---|---|
+| Pitch | −22,9° | −21,4° | mesmo sinal ✅ |
+| Yaw | +1,0° | −2,9° | inconclusivo: os dois estão perto de zero, e uma diferença de 3,9° pode ser só erro do modelo |
+| Roll | +4,9° | +5,8° | mesmo sinal ✅ |
+
+**Fotos para isolar o yaw:** script [`scripts/04_buscar_poses_aflw2000.py`](scripts/04_buscar_poses_aflw2000.py). Ele lê os 2.000 `.mat`, guarda cada pose num dicionário dentro de uma lista e filtra as fotos com:
+
+| Ângulo | Faixa | Por quê |
+|---|---|---|
+| Yaw | entre 25° e 40°, para os dois lados | longe do zero, para que um erro de poucos graus do modelo não troque o sinal; abaixo de 40° para não forçar o detector, feito para rostos de frente |
+| Pitch e roll | abaixo de 10° | isolar o yaw: com a cabeça também inclinada, os três giros se misturam na matriz |
+
+As faixas são escolhas de bom senso, não de norma: o importante é yaw claramente diferente de zero e os outros dois ângulos pequenos.
+
+**Resultado com yaw grande:**
+
+| Foto | Yaw real (`.mat`) | Yaw MediaPipe | Roll real | Roll MediaPipe |
+|---|---|---|---|---|
+| `image00278` | −35,9° | +32,9° | −0,6° | +2,7° |
+| `image00578` | +33,2° | −35,0° | +2,3° | −1,5° |
+
+- **Yaw: sinal invertido nas duas fotos**, com valores próximos em módulo (diferenças de 3,0° e 1,8°). Conclusão: o benchmark multiplica por −1 o yaw lido do `.mat`. O yaw do MediaPipe não muda, porque já segue a convenção do projeto (passo 4.4).
+- **Roll: volta a ficar em dúvida.** Nas duas fotos o roll também saiu com sinal oposto, mas os valores são pequenos (abaixo de 3°), assim como na `image00002` (+4,9° e +5,8°). Nenhuma das três fotos é conclusiva. Uma hipótese a testar: se o eixo horizontal do dataset aponta para o lado contrário ao do projeto, yaw e roll se invertem juntos e o pitch não muda, que é o que se viu com as fotos espelhadas no passo 4.
+- **Pitch:** confirmado pela `image00002` (−22,9° e −21,4°). Nas duas fotos acima ele é pequeno e não acrescenta informação.
+
+**Resultado com roll grande** (busca do `04` adaptada para roll grande, pitch e yaw pequenos):
+
+| Foto | Roll real (`.mat`) | Roll MediaPipe |
+|---|---|---|
+| `image00159` | −33,4° | −34,6° |
+| `image03111` | −34,7° | −34,3° |
+| `image03705` | +26,1° | +24,3° |
+
+- **Roll: mesmo sinal** para os dois lados, com diferenças de 1,2°, 0,4° e 1,8°. Se estivesse invertido, o MediaPipe daria perto de +34°. O roll não muda, e a hipótese de yaw e roll invertidos juntos foi descartada.
+
+**Conclusão da conferência:**
+
+| Ângulo | Convenção do dataset × projeto | No benchmark |
+|---|---|---|
+| Pitch | igual | usa como está |
+| Yaw | **invertida** | multiplica por −1 o yaw do `.mat` |
+| Roll | igual | usa como está |
+
+A confirmação definitiva virá do benchmark completo: no gráfico de ângulo real × ângulo medido, os pontos subindo na diagonal indicam o mesmo sinal, e descendo, sinal invertido.
+
 ---
 
 ## Estrutura
 
 ```text
 images_positions/
-├── data/       # imagens de teste (não versionado)
+├── data/       # imagens de teste e AFLW2000-3D (não versionado)
 ├── docs/       # ilustrações e a animação da matriz de rotação
 ├── models/     # face_landmarker.task (não versionado)
 └── scripts/    # scripts numerados, um por etapa

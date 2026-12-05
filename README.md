@@ -432,7 +432,7 @@ O `Pose_Para` é uma tabela de **1 linha e 7 colunas** (`.shape` = `(1, 7)`). Po
 | Yaw | +1,0° | −2,9° | inconclusivo: os dois estão perto de zero, e uma diferença de 3,9° pode ser só erro do modelo |
 | Roll | +4,9° | +5,8° | mesmo sinal ✅ |
 
-**Fotos para isolar o yaw:** script [`scripts/04_buscar_poses_aflw2000.py`](scripts/04_buscar_poses_aflw2000.py). Ele lê os 2.000 `.mat`, guarda cada pose num dicionário dentro de uma lista e filtra as fotos com:
+**Fotos para isolar cada ângulo:** script [`scripts/04_buscar_poses_aflw2000.py`](scripts/04_buscar_poses_aflw2000.py). Ele lê os 2.000 `.mat`, guarda cada pose num dicionário dentro de uma lista e faz duas buscas: **yaw grande** (88 fotos) e **roll grande** (20 fotos). Os ângulos impressos são os do `.mat`, sem correção de sinal. Critérios da busca de yaw (a de roll troca os papéis de yaw e roll):
 
 | Ângulo | Faixa | Por quê |
 |---|---|---|
@@ -452,7 +452,7 @@ As faixas são escolhas de bom senso, não de norma: o importante é yaw clarame
 - **Roll: volta a ficar em dúvida.** Nas duas fotos o roll também saiu com sinal oposto, mas os valores são pequenos (abaixo de 3°), assim como na `image00002` (+4,9° e +5,8°). Nenhuma das três fotos é conclusiva. Uma hipótese a testar: se o eixo horizontal do dataset aponta para o lado contrário ao do projeto, yaw e roll se invertem juntos e o pitch não muda, que é o que se viu com as fotos espelhadas no passo 4.
 - **Pitch:** confirmado pela `image00002` (−22,9° e −21,4°). Nas duas fotos acima ele é pequeno e não acrescenta informação.
 
-**Resultado com roll grande** (busca do `04` adaptada para roll grande, pitch e yaw pequenos):
+**Resultado com roll grande** (segunda busca do `04`: roll entre 25° e 40°, pitch e yaw abaixo de 10°):
 
 | Foto | Roll real (`.mat`) | Roll MediaPipe |
 |---|---|---|

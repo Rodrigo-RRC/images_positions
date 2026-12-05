@@ -24,6 +24,12 @@ for arquivo in arquivos:
 # print(*poses[:10], sep='\n') # the first 10 poses for verification
 
 
+print('Fotos com yaw grande (pitch e roll pequenos):')
+for pose in poses:
+    if 25 < abs(pose['Yaw']) < 40 and abs(pose['Pitch']) < 10 and abs(pose['Roll']) < 10:
+        print(pose)
+
+print('\nFotos com roll grande (pitch e yaw pequenos):')
 for pose in poses:
     if 25 < abs(pose['Roll']) < 40 and abs(pose['Pitch']) < 10 and abs(pose['Yaw']) < 10:
         print(pose)

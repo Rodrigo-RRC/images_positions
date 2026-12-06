@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gimbal lock: quando pitch e roll viram o mesmo giro</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Mesmo visual da animação da matriz de rotação: guia de passos + cena 3D + painel ao vivo */
+:root {
+  --bg: #f4f6f9; --surface: #ffffff; --fg: #1a1f29; --muted: #5a6474; --line: #d8dde5;
+  --x: #d4443b; --y: #24924a; --z: #2d6ad3; --hl: #e9a21b; --hl-bg: #fdf3dc; --ok: #24924a; --bad: #c2410c;
+  --head: #edcfb4; --head-dark: #a77a5a; --feature: #3b2a20; --cam: #8a93a3;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11141a; --surface: #191d25; --fg: #e7eaf0; --muted: #9ba4b3; --line: #2b313c;
+  --x: #ff6a60; --y: #4ccb73; --z: #6b9dff; --hl: #f4bd45; --hl-bg: #3a2f17; --ok: #4ccb73; --bad: #fb923c;
+  --head: #c9a284; --head-dark: #6e5040; --feature: #24180f; --cam: #6c7586;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #11141a; --surface: #191d25; --fg: #e7eaf0; --muted: #9ba4b3; --line: #2b313c;
+  --x: #ff6a60; --y: #4ccb73; --z: #6b9dff; --hl: #f4bd45; --hl-bg: #3a2f17; --ok: #4ccb73; --bad: #fb923c;
+  --head: #c9a284; --head-dark: #6e5040; --feature: #24180f; --cam: #6c7586;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; margin: 0; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { padding-block: 28px 8px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.5rem, 3.2vw, 2.1rem); margin: 0 0 6px; text-wrap: balance; letter-spacing: -0.01em; }
+.lead { color: var(--muted); margin: 0; max-width: 68ch; }
+main { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-areas: "cena passos" "cena painel"; align-items: start; padding-block: 16px 40px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+.cena { grid-area: cena; display: grid; gap: 12px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); }
+.passos { grid-area: passos; display: grid; gap: 10px; }
+.painel { grid-area: painel; display: grid; gap: 12px; }
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "passos" "cena" "painel"; }
+  .cena { position: static; }
+}
+canvas { width: 100%; aspect-ratio: 1 / 0.86; display: block; touch-action: none; cursor: grab; border-radius: 10px; background: var(--bg); }
+canvas:active { cursor: grabbing; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.hint { color: var(--muted); font-size: 13px; }
+button { font: 600 14px var(--font-body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--z); outline-offset: 2px; }
+button:disabled { opacity: .4; cursor: default; }
+button.primario { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+.sliders { display: grid; gap: 8px; }
+.slider { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.slider label { font-family: var(--font-display); font-weight: 600; }
+.slider input { width: 100%; accent-color: var(--fg); }
+.valor { display: inline-flex; align-items: center; gap: 2px; font-family: var(--font-mono); }
+.valor input { width: 4.6rem; font: 600 14px var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }
+.valor input:hover { border-color: var(--muted); }
+.contador { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.passos h2 { font-family: var(--font-display); font-size: 1.35rem; margin: 0; text-wrap: balance; }
+.texto p { margin: 0 0 8px; max-width: 62ch; }
+.texto pre { font-family: var(--font-mono); font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; margin: 4px 0 8px; }
+.nav { display: flex; gap: 8px; justify-content: space-between; }
+.cx { color: var(--x); font-weight: 600; } .cz { color: var(--z); font-weight: 600; }
+.titulo-sec { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; margin: 0; }
+.medidor { display: grid; gap: 6px; }
+.medidor .grande { font: 700 2rem var(--font-display); font-variant-numeric: tabular-nums; }
+.medidor .barra { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.medidor .barra i { display: block; height: 100%; background: var(--hl); border-radius: 4px; transition: width .1s; }
+.sub { color: var(--muted); font-size: 13px; margin: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+td.n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+td.ok { color: var(--ok); } td.bad { color: var(--bad); font-weight: 600; }
+.alerta { background: var(--hl-bg); border-left: 3px solid var(--hl); padding: 8px 10px; border-radius: 6px; font-size: 14px; margin: 0; }
+.alerta[hidden] { display: none; }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <h1>Gimbal lock: quando pitch e roll viram o mesmo giro</h1>
+  <p class="lead">Com o rosto de perfil (yaw = ±90°), o giro do pitch e o giro do roll passam a acontecer em volta da mesma linha. A cabeça perde um jeito de girar, e os três ângulos deixam de ter um valor único. Siga os passos ou mexa nos controles.</p>
+</header>
+
+<main class="wrap">
+  <section class="card cena" aria-label="Cena 3D">
+    <canvas id="cena" role="img" aria-label="Cabeça em 3D com a linha do eixo do pitch em vermelho e a linha do eixo do roll em azul"></canvas>
+    <div class="tools">
+      <button id="vista" type="button">Ver como a câmera vê</button>
+      <span class="hint">Arraste a cena para olhar de outro ângulo</span>
+    </div>
+    <div class="sliders">
+      <div class="slider"><label for="s-p">Pitch</label><input id="s-p" type="range" min="-90" max="90" step="0.5" value="0"><span class="valor"><input id="o-p" type="number" min="-90" max="90" step="0.5" value="0" inputmode="decimal" aria-label="Pitch em graus"><span>°</span></span></div>
+      <div class="slider"><label for="s-y">Yaw</label><input id="s-y" type="range" min="-90" max="90" step="0.5" value="0"><span class="valor"><input id="o-y" type="number" min="-90" max="90" step="0.5" value="0" inputmode="decimal" aria-label="Yaw em graus"><span>°</span></span></div>
+      <div class="slider"><label for="s-r">Roll</label><input id="s-r" type="range" min="-90" max="90" step="0.5" value="0"><span class="valor"><input id="o-r" type="number" min="-90" max="90" step="0.5" value="0" inputmode="decimal" aria-label="Roll em graus"><span>°</span></span></div>
+    </div>
+  </section>
+
+  <section class="card passos" aria-live="polite">
+    <div class="contador" id="contador"></div>
+    <h2 id="p-titulo"></h2>
+    <div class="texto" id="p-texto"></div>
+    <div class="nav">
+      <button id="ant" type="button">← Anterior</button>
+      <button id="prox" type="button" class="primario">Próximo →</button>
+    </div>
+  </section>
+
+  <section class="card painel" aria-label="Medidas ao vivo">
+    <div class="medidor">
+      <p class="titulo-sec">Ângulo entre o <span class="cx">eixo do pitch</span> e o <span class="cz">eixo do roll</span></p>
+      <div class="grande" id="ang">90,0°</div>
+      <div class="barra"><i id="ang-bar" style="width:100%"></i></div>
+      <p class="sub">90° = dois giros diferentes. 0° = as duas linhas coincidem: pitch e roll fazem o mesmo movimento.</p>
+    </div>
+    <div>
+      <p class="titulo-sec">Lendo os ângulos de volta da matriz</p>
+      <p class="sub">A cena monta a matriz com os controles. Depois, as fórmulas do <code>02_calcular_angulos.py</code> tentam recuperar os três ângulos a partir dela.</p>
+      <table>
+        <thead><tr><th></th><th>Controles</th><th>Lido da matriz</th></tr></thead>
+        <tbody>
+          <tr><td>Pitch</td><td class="n" id="c-p"></td><td class="n" id="l-p"></td></tr>
+          <tr><td>Yaw</td><td class="n" id="c-y"></td><td class="n" id="l-y"></td></tr>
+          <tr><td>Roll</td><td class="n" id="c-r"></td><td class="n" id="l-r"></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="alerta" id="alerta" hidden></p>
+  </section>
+</main>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const D = Math.PI / 180;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- matemática (mesma convenção da animação da matriz de rotação) ----------
+const rx = a => { const c = Math.cos(a), s = Math.sin(a); return [[1,0,0],[0,c,-s],[0,s,c]]; };
+const ry = a => { const c = Math.cos(a), s = Math.sin(a); return [[c,0,s],[0,1,0],[-s,0,c]]; };
+const rz = a => { const c = Math.cos(a), s = Math.sin(a); return [[c,-s,0],[s,c,0],[0,0,1]]; };
+const mm = (A, B) => A.map(r => [0,1,2].map(j => r[0]*B[0][j] + r[1]*B[1][j] + r[2]*B[2][j]));
+const mv = (M, v) => M.map(r => r[0]*v[0] + r[1]*v[1] + r[2]*v[2]);
+const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+// Convenção do projeto: pitch + = cima, yaw + = direita, roll + = inclinada para a direita.
+// R = Rz(roll) · Ry(yaw) · Rx(pitch): o roll gira em volta da linha da câmera (fixa);
+// o pitch gira em volta da linha entre as orelhas, que acompanha a cabeça.
+const pose = (p, y, r) => mm(rz(-r * D), mm(ry(y * D), rx(-p * D)));
+
+// Fórmulas do 02_calcular_angulos.py
+function ler(R) {
+  const h = Math.hypot(R[0][0], R[1][0]);
+  const yaw = Math.atan2(-R[2][0], h) / D;
+  if (h < 1e-6) return { p: null, y: yaw, r: null };
+  return { p: -Math.atan2(R[2][1], R[2][2]) / D, y: yaw, r: -Math.atan2(R[1][0], R[0][0]) / D };
+}
+
+// ---------- estado ----------
+const cur = { p: 0, y: 0, r: 0 };
+const view = { p: 18, y: -34 };
+let raf = 0, rafView = 0, frontal = false;
+
+// ---------- cabeça ----------
+const RX = 0.78, RY = 1.0, RZ = 0.86;
+const ell = (la, lo) => [RX*Math.cos(la)*Math.sin(lo), RY*Math.sin(la), RZ*Math.cos(la)*Math.cos(lo)];
+const surf = (x, y) => [x, y, RZ * Math.sqrt(Math.max(0, 1 - (x/RX)**2 - (y/RY)**2))];
+const mesh = [];
+{ const LAT = 16, LON = 32;
+  for (let i = 0; i < LAT; i++) for (let j = 0; j < LON; j++) {
+    const la0 = (-90 + 180*i/LAT)*D, la1 = (-90 + 180*(i+1)/LAT)*D, lo0 = 360*j/LON*D, lo1 = 360*(j+1)/LON*D;
+    const c = ell((la0+la1)/2, (lo0+lo1)/2);
+    mesh.push({ pts: [ell(la0,lo0), ell(la0,lo1), ell(la1,lo1), ell(la1,lo0)], c, n: norm([c[0]/RX**2, c[1]/RY**2, c[2]/RZ**2]) });
+  } }
+const nA = surf(-0.12, -0.2), nB = surf(0.12, -0.2), nC = surf(0, 0.14), nP = [0, -0.17, surf(0, -0.17)[2] + 0.3];
+const nose = [[nP, nA, nB], [nP, nB, nC], [nP, nC, nA]];
+const LIGHT = norm([-0.45, 0.55, 0.75]);
+
+// ---------- desenho ----------
+const cv = $("#cena"), ctx = cv.getContext("2d");
+let W = 0, H = 0, scale = 1, cx = 0, cy = 0;
+const DIST = 7;
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  scale = Math.min(W, H) / 6.4; cx = W / 2; cy = H * 0.52;
+  draw();
+}
+new ResizeObserver(resize).observe(cv);
+const proj = v => { const s = scale * DIST / (DIST - v[2]); return [cx + v[0]*s, cy - v[1]*s, v[2], s]; };
+const hex = h => { h = h.replace("#", ""); return [0,2,4].map(i => parseInt(h.substr(i,2), 16)); };
+const mix = (a, b, t) => `rgb(${a.map((v,i) => Math.round(v + (b[i]-v)*t)).join(",")})`;
+function tokens() {
+  const s = getComputedStyle(document.documentElement), g = n => s.getPropertyValue(n).trim();
+  return { x: g("--x"), z: g("--z"), head: hex(g("--head")), dark: hex(g("--head-dark")), feat: g("--feature"), cam: g("--cam"), fg: g("--fg"), muted: g("--muted"), bg: g("--bg") };
+}
+function shade(C, n) { return mix(C.dark, C.head, 0.22 + 0.78 * Math.max(0, dot(n, LIGHT))); }
+function texto(t, x, y, color, C, align) {
+  ctx.textAlign = align || "center";
+  ctx.lineWidth = 5; ctx.lineJoin = "round"; ctx.strokeStyle = C.bg; ctx.strokeText(t, x, y);
+  ctx.fillStyle = color; ctx.fillText(t, x, y);
+}
+
+// eixo: linha inteira passando pelo centro da cabeça, com um anel mostrando o sentido do giro
+function eixo(dirW, color, label, C, frente, lado) {
+  const L = 2.55, a = dirW.map(v => -v*L), b = dirW.map(v => v*L);
+  const parte = (s, e) => { const P = proj(s), Q = proj(e); ctx.beginPath(); ctx.moveTo(P[0], P[1]); ctx.lineTo(Q[0], Q[1]); ctx.stroke(); };
+  ctx.save(); ctx.strokeStyle = color; ctx.lineCap = "round";
+  ctx.lineWidth = Math.max(3, scale*0.045);
+  // metade que fica atrás ou à frente da cabeça, conforme o pedido
+  const tras = [a, b].filter(p => (p[2] < 0) !== frente);
+  for (const p of tras) parte(p.map(v => v * 0.42), p);
+  if (frente) {
+    // anel em volta do eixo, perto da ponta mais próxima de quem olha
+    const ponta = a[2] > b[2] ? a : b, u = norm(ponta);
+    let t1 = norm(cross(u, Math.abs(u[1]) < 0.9 ? [0,1,0] : [1,0,0])), t2 = cross(u, t1);
+    const c0 = u.map(v => v*2.05), R0 = 0.32;
+    ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let k = 0; k <= 40; k++) { const t = (k/40)*1.7*Math.PI; const P = proj(c0.map((v,i) => v + R0*(Math.cos(t)*t1[i] + Math.sin(t)*t2[i]))); k ? ctx.lineTo(P[0], P[1]) : ctx.moveTo(P[0], P[1]); }
+    ctx.stroke();
+    const t = 1.7*Math.PI, P = proj(c0.map((v,i) => v + R0*(Math.cos(t)*t1[i] + Math.sin(t)*t2[i])));
+    const Q = proj(c0.map((v,i) => v + R0*(Math.cos(t-0.25)*t1[i] + Math.sin(t-0.25)*t2[i])));
+    const dx = P[0]-Q[0], dy = P[1]-Q[1], l = Math.hypot(dx, dy) || 1, ux = dx/l, uy = dy/l, h = 9;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(P[0] + ux*h*0.6, P[1] + uy*h*0.6); ctx.lineTo(P[0] - uy*h*0.6, P[1] + ux*h*0.6); ctx.lineTo(P[0] + uy*h*0.6, P[1] - ux*h*0.6); ctx.closePath(); ctx.fill();
+    ctx.font = `600 ${Math.max(12, Math.round(scale*0.17))}px Inter, system-ui, sans-serif`; ctx.textBaseline = "middle";
+    const E = proj(ponta); const dxE = E[0] - cx, dyE = E[1] - cy;
+    const off = lado * 18;
+    texto(label, E[0] + (dxE >= 0 ? 10 : -10), E[1] + off, color, C, dxE >= 0 ? "left" : "right");
+  }
+  ctx.restore();
+}
+
+function draw() {
+  if (!W) return;
+  const C = tokens();
+  ctx.clearRect(0, 0, W, H);
+  const R = pose(cur.p, cur.y, cur.r), V = mm(rx(view.p*D), ry(-view.y*D)), VR = mm(V, R);
+  const fv = p => mv(VR, p), wv = p => mv(V, p);
+  // direção da câmera (fixa), tracejada
+  ctx.save();
+  const c1 = proj(wv([0,0,1.2])), c2 = proj(wv([0,0,3.1]));
+  if (Math.hypot(c2[0]-c1[0], c2[1]-c1[1]) > 30) {
+    ctx.setLineDash([5,5]); ctx.strokeStyle = C.cam; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(c1[0], c1[1]); ctx.lineTo(c2[0], c2[1]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = `600 ${Math.max(12, Math.round(scale*0.15))}px Inter, system-ui, sans-serif`; ctx.textBaseline = "middle";
+    texto("câmera", c2[0], c2[1] - 12, C.muted, C);
+  } else {
+    ctx.font = `600 ${Math.max(12, Math.round(scale*0.15))}px Inter, system-ui, sans-serif`; ctx.textBaseline = "middle";
+    texto("◎ câmera: você está olhando por ela", 12, 16, C.muted, C, "left");
+  }
+  ctx.restore();
+  // eixos: roll = linha da câmera (fixa); pitch = linha entre as orelhas (coluna 0 da matriz)
+  const eRoll = wv([0,0,1]), ePitch = wv([R[0][0], R[1][0], R[2][0]]);
+  eixo(eRoll, C.z, "eixo do roll", C, false, 1);
+  eixo(ePitch, C.x, "eixo do pitch", C, false, -1);
+  head(fv, C);
+  eixo(eRoll, C.z, "eixo do roll", C, true, 1);
+  eixo(ePitch, C.x, "eixo do pitch", C, true, -1);
+}
+
+function head(fv, C) {
+  const faces = [];
+  for (const q of mesh) {
+    const n = fv(q.n); if (n[2] <= -0.02) continue;
+    faces.push({ P: q.pts.map(p => proj(fv(p))), z: fv(q.c)[2], col: shade(C, n) });
+  }
+  faces.sort((a, b) => a.z - b.z);
+  for (const f of faces) {
+    ctx.beginPath(); f.P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+    ctx.fillStyle = f.col; ctx.fill(); ctx.strokeStyle = f.col; ctx.lineWidth = 0.8; ctx.stroke();
+  }
+  const visivel = p => fv(norm([p[0]/RX**2, p[1]/RY**2, p[2]/RZ**2]))[2] > 0.05;
+  ctx.lineCap = "round"; ctx.strokeStyle = C.feat; ctx.fillStyle = C.feat;
+  const linha = (pts, w) => { const ok = pts.filter(visivel); if (ok.length < 2) return; ctx.lineWidth = w; ctx.beginPath(); ok.map(p => proj(fv(p))).forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); };
+  for (const s of [-1, 1]) {
+    const eye = ell(14*D, s*24*D);
+    if (visivel(eye)) { const p = proj(fv(eye)); ctx.beginPath(); ctx.arc(p[0], p[1], 0.065*p[3], 0, 7); ctx.fill(); }
+    const brow = []; for (let k = 12; k <= 36; k += 4) brow.push(ell(27*D, s*k*D));
+    linha(brow, Math.max(2, 0.035*scale));
+    // orelha: marca onde o eixo do pitch entra na cabeça
+    const ear = [s*RX, 0, 0];
+    if (visivel(ear)) { const p = proj(fv(ear)); ctx.beginPath(); ctx.ellipse(p[0], p[1], 0.09*p[3], 0.16*p[3], 0, 0, 7); ctx.fillStyle = shade(C, fv([s,0,0])); ctx.fill(); ctx.strokeStyle = C.feat; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = C.feat; ctx.strokeStyle = C.feat; }
+  }
+  const mouth = []; for (let k = -22; k <= 22; k += 4) mouth.push(ell((-33 - 3*Math.cos(k/22*Math.PI/2))*D, k*D));
+  linha(mouth, Math.max(2, 0.04*scale));
+  if (fv([0,0,1])[2] > -0.35) {
+    const tris = nose.map(t => {
+      let n = norm(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+      const cen = [0,1,2].map(i => (t[0][i]+t[1][i]+t[2][i])/3);
+      if (dot(n, sub(cen, [0,-0.1,0.4])) < 0) n = n.map(x => -x);
+      return { P: t.map(p => proj(fv(p))), n: fv(n), z: fv(cen)[2] };
+    }).filter(t => t.n[2] > 0).sort((a, b) => a.z - b.z);
+    for (const t of tris) { ctx.beginPath(); t.P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); const c = shade(C, t.n); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = c; ctx.lineWidth = 0.8; ctx.stroke(); }
+  }
+}
+
+// ---------- painel ----------
+const fmt = v => (v < -0.05 ? "−" : v > 0.05 ? "+" : "") + Math.abs(v).toFixed(1).replace(".", ",") + "°";
+const sl = { p: $("#s-p"), y: $("#s-y"), r: $("#s-r") }, out = { p: $("#o-p"), y: $("#o-y"), r: $("#o-r") };
+function sync() {
+  const R = pose(cur.p, cur.y, cur.r);
+  for (const k of ["p","y","r"]) { sl[k].value = cur[k]; if (document.activeElement !== out[k]) out[k].value = (+cur[k].toFixed(1)); $(`#c-${k}`).textContent = fmt(cur[k]); }
+  // ângulo entre a linha da câmera (roll) e a linha das orelhas (pitch): 90° − |yaw|
+  const cosA = Math.abs(R[2][0]), ang = Math.acos(Math.min(1, cosA)) / D;
+  $("#ang").textContent = ang.toFixed(1).replace(".", ",") + "°";
+  $("#ang-bar").style.width = (ang / 90 * 100) + "%";
+  const L = ler(R);
+  for (const k of ["p","y","r"]) {
+    const td = $(`#l-${k}`);
+    if (L[k] === null) { td.textContent = "sem resposta"; td.className = "n bad"; continue; }
+    td.textContent = fmt(L[k]);
+    td.className = "n " + (Math.abs(L[k] - cur[k]) < 0.15 ? "ok" : "bad");
+  }
+  const al = $("#alerta");
+  if (L.p === null) { al.hidden = false; al.innerHTML = `Com yaw = ${fmt(cur.y)}, a fórmula do pitch e a do roll caem em <code>atan2(0, 0)</code>: a matriz não diz quanto é pitch e quanto é roll, só a combinação dos dois.`; }
+  else if (Math.abs(L.p - cur.p) >= 0.15 || Math.abs(L.r - cur.r) >= 0.15) { al.hidden = false; al.innerHTML = `A matriz é a mesma, mas a leitura devolve outros números. Duas combinações de ângulos diferentes descrevem a <b>mesma cabeça</b>.`; }
+  else al.hidden = true;
+  draw();
+}
+
+// ---------- animação ----------
+const ease = k => k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+function animateTo(t, dur = 1100, depois) {
+  cancelAnimationFrame(raf);
+  if (reduced) { Object.assign(cur, t); sync(); depois && depois(); return; }
+  const from = { ...cur }, t0 = performance.now();
+  const f = now => { const k = ease(Math.min(1, (now - t0) / dur)); for (const key of ["p","y","r"]) cur[key] = from[key] + ((t[key] ?? from[key]) - from[key]) * k; sync(); if (k < 1) raf = requestAnimationFrame(f); else depois && depois(); };
+  raf = requestAnimationFrame(f);
+}
+// sequência de poses, uma depois da outra
+function sequencia(lista) { if (!lista.length) return; const [t, ...resto] = lista; animateTo(t, t.dur || 1100, () => setTimeout(() => sequencia(resto), reduced ? 0 : 350)); }
+function viewTo(t) {
+  cancelAnimationFrame(rafView);
+  if (reduced) { Object.assign(view, t); draw(); return; }
+  const from = { ...view }, t0 = performance.now(), dur = 800;
+  const f = now => { const k = ease(Math.min(1, (now - t0) / dur)); view.p = from.p + (t.p - from.p)*k; view.y = from.y + (t.y - from.y)*k; draw(); if (k < 1) rafView = requestAnimationFrame(f); };
+  rafView = requestAnimationFrame(f);
+}
+
+// ---------- passos ----------
+const PASSOS = [
+  { t: "Dois eixos de giro", seq: [{ p: 0, y: 0, r: 0 }],
+    h: `<p>Cada giro acontece em volta de uma linha, o <b>eixo</b>.</p>
+        <p><span class="cz">Eixo do roll</span> (azul): a linha da câmera, que entra pelo nariz e sai pela nuca. Ele <b>não se mexe</b>: está preso na câmera.</p>
+        <p><span class="cx">Eixo do pitch</span> (vermelho): a linha de uma orelha à outra. Ele <b>acompanha a cabeça</b>.</p>
+        <p>Com o rosto de frente, os dois eixos fazem 90° entre si, como mostra o painel. São dois giros diferentes.</p>` },
+  { t: "De frente: pitch e roll são movimentos diferentes", seq: [{ p: 0, y: 0, r: 0 }, { p: 30 }, { p: 0 }, { r: 30 }, { r: 0 }],
+    h: `<p>Veja a cabeça fazer <b>pitch +30°</b> (levantar o queixo) e voltar. Depois, <b>roll +30°</b> (encostar a orelha no ombro) e voltar.</p>
+        <p>São dois movimentos que não têm nada em comum: um gira em volta da linha das orelhas, o outro em volta da linha da câmera.</p>
+        <p>No painel, a coluna "lido da matriz" devolve exatamente os valores dos controles (em verde).</p>` },
+  { t: "O yaw leva o eixo do pitch junto", seq: [{ p: 0, y: 0, r: 0 }, { y: 60, dur: 1500 }],
+    h: `<p>Agora o rosto vira 60° para a direita. A linha das orelhas gira junto com a cabeça.</p>
+        <p>Repare no painel: o ângulo entre os dois eixos caiu para <b>30°</b>. A conta é simples: <b>90° − |yaw|</b>.</p>
+        <p>A linha vermelha está ficando cada vez mais parecida com a azul.</p>` },
+  { t: "Yaw = 90°: os dois eixos se encontram", seq: [{ p: 0, y: 60, r: 0 }, { y: 90, dur: 1500 }],
+    h: `<p>Com o rosto de perfil, a linha das orelhas aponta para a câmera. Ela <b>coincide</b> com a linha do roll, e o painel mostra <b>0°</b>.</p>
+        <p>Isso é o <b>gimbal lock</b>. A partir daqui, girar em volta do eixo do pitch e girar em volta do eixo do roll é girar em volta da <b>mesma linha</b>.</p>
+        <p>Com dois controles para um só movimento, a cabeça perde um jeito de girar.</p>` },
+  { t: "Mesma cabeça, números diferentes", seq: [{ p: 0, y: 90, r: 0 }, { p: 40, r: 40, dur: 2600 }, { p: 0, r: 0, dur: 2000 }],
+    h: `<p>Com yaw = +90°, veja os controles: <b>pitch e roll sobem juntos até 40°</b> e voltam.</p>
+        <p><b>A cabeça não se mexe.</b> Um giro desfaz o outro, porque os dois acontecem em volta da mesma linha.</p>
+        <p>Então (pitch 0°, roll 0°) e (pitch 40°, roll 40°) são a <b>mesma pose</b>. A matriz é a mesma, e as fórmulas do 02 não têm como saber quais números foram usados: o painel mostra "sem resposta".</p>
+        <p>Com yaw = +90° o que fica definido é só a <b>diferença</b> roll − pitch. Com yaw = −90°, só a <b>soma</b>. Teste nos controles.</p>` },
+  { t: "Perto de 90° já fica instável", seq: [{ p: 0, y: 80, r: 0 }],
+    h: `<p>O problema não começa só em 90° exatos. Com yaw = 80°, os eixos já estão a só 10° um do outro.</p>
+        <p>Mexa pitch e roll nos controles: os dois movimentos ficam muito parecidos. Um erro pequeno na matriz (ruído da foto, erro do modelo ou da anotação) pode trocar muito pitch por roll.</p>
+        <p>Por isso pitch e roll de um rosto quase de perfil são pouco confiáveis, tanto na medida do MediaPipe quanto na anotação do dataset.</p>` },
+  { t: "A image00032", seq: [{ p: 0, y: 90, r: 0 }],
+    h: `<p>A foto é um perfil completo, e o <code>.mat</code> anota:</p>
+        <pre>pitch −300,0°   yaw +103,0°   roll +297,6°</pre>
+        <p>Reescrevendo a mesma matriz com o yaw dentro de ±90° (contas feitas com o <code>RotationMatrix.m</code> dos autores), sobram pitch −120,0° e roll +117,6°. Os dois parecem enormes, mas a soma deles é só <b>−2,4°</b>.</p>
+        <p>No código do dataset a ordem dos giros é diferente da nossa, e perto do perfil o que conta é a <b>soma</b> pitch + roll. Uma soma perto de zero quer dizer cabeça nivelada, que é o que se vê na foto.</p>
+        <p>Ou seja, a anotação não é absurda. É o gimbal lock: pitch e roll separados não têm um valor único.</p>` },
+  { t: "O que isso muda no benchmark", seq: [{ p: 0, y: 0, r: 0 }],
+    h: `<p>Com o rosto perto do perfil, comparar pitch e roll separados entre o MediaPipe e o dataset mede um "erro" que não existe: os dois podem descrever a mesma cabeça com números diferentes.</p>
+        <p>Por isso os artigos de pose de cabeça descartam do AFLW2000-3D as fotos com algum ângulo fora de <b>±99°</b>.</p>
+        <p>Para o guardrail isso não é problema: os limites ficam em no máximo ±20°, e com yaw de 20° os eixos ainda estão a 70° um do outro.</p>
+        <p>Agora mexa você nos controles.</p>` },
+];
+let atual = 0;
+function mostrar(i) {
+  atual = i; const p = PASSOS[i];
+  $("#contador").textContent = `Passo ${i + 1} de ${PASSOS.length}`;
+  $("#p-titulo").textContent = p.t; $("#p-texto").innerHTML = p.h;
+  $("#ant").disabled = i === 0; $("#prox").disabled = i === PASSOS.length - 1;
+  sequencia(p.seq.map(t => ({ ...t })));
+}
+$("#ant").addEventListener("click", () => mostrar(Math.max(0, atual - 1)));
+$("#prox").addEventListener("click", () => mostrar(Math.min(PASSOS.length - 1, atual + 1)));
+for (const k of ["p","y","r"]) {
+  sl[k].addEventListener("input", () => { cancelAnimationFrame(raf); cur[k] = parseFloat(sl[k].value); sync(); });
+  // digitar o valor: aceita vírgula ou ponto e limita a ±90°
+  out[k].addEventListener("input", () => {
+    const v = parseFloat(String(out[k].value).replace(",", "."));
+    if (Number.isNaN(v)) return;
+    cancelAnimationFrame(raf); cur[k] = Math.max(-90, Math.min(90, v)); sync();
+  });
+  out[k].addEventListener("blur", () => { out[k].value = +cur[k].toFixed(1); });
+  out[k].addEventListener("keydown", e => { if (e.key === "Enter") out[k].blur(); });
+}
+
+// ---------- vista ----------
+const btnVista = $("#vista");
+btnVista.addEventListener("click", () => {
+  frontal = !frontal;
+  viewTo(frontal ? { p: 0, y: 0 } : { p: 18, y: -34 });
+  btnVista.textContent = frontal ? "Ver de lado" : "Ver como a câmera vê";
+});
+let drag = null;
+cv.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); cancelAnimationFrame(rafView); });
+cv.addEventListener("pointermove", e => {
+  if (!drag) return;
+  view.y = Math.max(-80, Math.min(80, view.y - (e.clientX - drag.x) * 0.45));
+  view.p = Math.max(-60, Math.min(70, view.p + (e.clientY - drag.y) * 0.45));
+  drag = { x: e.clientX, y: e.clientY }; draw();
+});
+const solta = () => { drag = null; };
+cv.addEventListener("pointerup", solta); cv.addEventListener("pointercancel", solta);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+document.fonts && document.fonts.ready.then(draw);
+
+mostrar(0);
+})();
+</script>
+</body>
+</html>

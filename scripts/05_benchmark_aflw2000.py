@@ -17,13 +17,14 @@ options = FaceLandmarkerOptions(
 
 pasta = Path('data/AFLW2000-3D/AFLW2000')
 arquivos = sorted(pasta.glob('*.mat'))
+LIMITE = 20
 
 
 poses = []
 
 
 with FaceLandmarker.create_from_options(options) as landmarker:
-    for arquivo in arquivos[:3]:
+    for arquivo in arquivos[:LIMITE]:
         foto = arquivo.with_suffix('.jpg')
         
         #pose real(.mat); yaw com sinal trocado, conferido no passo 5.8

@@ -472,6 +472,43 @@ As faixas são escolhas de bom senso, não de norma: o importante é yaw clarame
 
 A confirmação definitiva virá do benchmark completo: no gráfico de ângulo real × ângulo medido, os pontos subindo na diagonal indicam o mesmo sinal, e descendo, sinal invertido.
 
+### 5.9 Pose real × pose medida *(em andamento)*
+
+Script: [`scripts/05_benchmark_aflw2000.py`](scripts/05_benchmark_aflw2000.py). Ele junta o laço do `04` (pose real) com o cálculo do `02` (pose medida) e guarda, para cada foto, um dicionário numa lista:
+
+```python
+{'nome_arquivo': 'image00002.jpg',
+ 'Pitch_real': -22.9, 'Yaw_real': -1.0, 'Roll_real': 4.9,
+ 'Pitch_medido': -21.4, 'Yaw_medido': -2.9, 'Roll_medido': 5.8}
+```
+
+Decisões:
+
+- **A foto vem do nome do `.mat`** (`arquivo.with_suffix('.jpg')`), não de um segundo `glob` casado por posição. Os nomes do dataset não são sequenciais (`image00002`, `image00004`, ...). Se faltasse uma foto, duas listas casadas por posição deslocariam todos os pares seguintes sem dar erro, e o benchmark compararia a pose de uma pessoa com a foto de outra.
+- **O modelo é carregado uma vez**, com o laço dentro do `with`, e não a cada foto.
+- **O yaw real é multiplicado por −1**, conforme a conferência do passo 5.8.
+- **Rosto não detectado: `None`, não `0`, e a foto continua na lista.** Zero é um ângulo válido (rosto de frente): com `0`, uma foto sem rosto viraria um erro falso no MAE. Com `None`, a subtração gera `TypeError` em vez de um resultado errado sem aviso. A foto não é pulada com `continue` (como no `02`), porque a taxa de detecção e as categorias de não detectadas do passo 5.6 dependem dela.
+
+### 5.10 Fotos com mais de um rosto
+
+**O problema:** nas três primeiras fotos, a `image00006` deu erro de yaw de **59°** (real −50,5°, medido +8,5°). Olhando a foto, há mais de uma pessoa: o rosto principal está bem virado, e há uma moça ao fundo olhando para a câmera.
+
+**A causa:** com `num_faces=1`, o MediaPipe devolve um rosto qualquer entre os que encontra, não necessariamente o principal. Pedindo mais rostos, ele encontra os dois:
+
+| Rosto do MediaPipe | Nariz (px) | Pitch | Yaw | Roll |
+|---|---|---|---|---|
+| devolvido com `num_faces=1` | (143, 348) | −4,5° | +8,5° | +1,6° |
+| o outro | (197, 279) | +0,1° | **−41,7°** | −10,6° |
+| **anotação do `.mat`** | **(196, 274)** | −10,6° | −50,5° | −13,6° |
+
+As coordenadas do MediaPipe vêm normalizadas (de 0 a 1) e foram multiplicadas por 450, o tamanho da foto.
+
+**Qual rosto o dataset anota:** cada `.mat` tem **uma** pose e **um** conjunto de 68 pontos (`pt3d_68`), ou seja, um rosto anotado por foto. Na `image00006`, a ponta do nariz anotada (ponto 31 do padrão de 68) está em (196, 274), no rosto principal. O rosto devolvido pelo MediaPipe fica a cerca de 90 px dali, fora da região anotada.
+
+**Decisão:** o critério vem do dataset, e não de uma regra inventada (como "o maior rosto"). O MediaPipe passa a devolver vários rostos, e o benchmark usa **aquele cujo nariz está mais perto do nariz anotado no `.mat`**. Na `image00006`, o erro de yaw cai de 59° para 8,8°: o erro de 59° vinha do rosto errado, não de uma medição ruim.
+
+> **No guardrail a regra é outra:** foto de documento deve ter uma pessoa só. O benchmark escolhe o rosto anotado para medir o erro do modelo, mas o guardrail poderá reprovar fotos com mais de um rosto, assim como reprova fotos sem rosto (passo 3).
+
 ---
 
 ## Estrutura

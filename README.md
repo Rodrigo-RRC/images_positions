@@ -509,6 +509,42 @@ As coordenadas do MediaPipe vêm normalizadas (de 0 a 1) e foram multiplicadas p
 
 > **No guardrail a regra é outra:** foto de documento deve ter uma pessoa só. O benchmark escolhe o rosto anotado para medir o erro do modelo, mas o guardrail poderá reprovar fotos com mais de um rosto, assim como reprova fotos sem rosto (passo 3).
 
+### 5.11 Rostos de perfil e *gimbal lock*
+
+Com as 20 primeiras fotos, três ficaram sem rosto detectado (`image00010`, `image00032`, `image00036`). Todas têm pose real fora dos limites dos dois perfis, então reprovar era a decisão certa. A `image00032` chamou atenção pelos ângulos anotados:
+
+| Pitch | Yaw | Roll |
+|---|---|---|
+| −300,0° | +103,0° | +297,6° |
+
+A foto é um perfil completo, virado para a direita, e o yaw positivo confirma o sinal do passo 5.8. O pitch e o roll parecem absurdos, mas não são erro de anotação. Reescrevendo a mesma matriz (com o `Code/RotationMatrix.m` dos autores) com o yaw dentro de ±90°, sobram pitch −120,0° e roll +117,6°, que **somam −2,4°**: cabeça nivelada, como na foto.
+
+**A causa é o *gimbal lock*.** Com o yaw perto de ±90°, a linha entre as orelhas (eixo do pitch) passa a apontar para a câmera, que é o eixo do roll. Os dois giros viram o mesmo movimento: a matriz só define a combinação dos dois (a soma ou a diferença, conforme a ordem dos giros e o lado do perfil), e não cada um separado. Perto do perfil, pequenos erros trocam muito pitch por roll.
+
+Animação interativa: [`docs/gimbal-lock.html`](docs/gimbal-lock.html). Ela mostra o ângulo entre os dois eixos caindo para 0° à medida que o yaw chega a 90°, a cabeça parada enquanto pitch e roll sobem juntos, e as fórmulas do `02` sem resposta (`atan2(0, 0)`) nesse ponto.
+
+**Consequência para o benchmark:** comparar pitch e roll separados em fotos quase de perfil mede um "erro" que não existe. O 6DRepNet descreve o mesmo problema: com o *gimbal lock*, existem infinitas combinações de ângulos para a mesma aparência da cabeça (passo 5.12). Para o guardrail o efeito é pequeno: com yaw de até 20°, os dois eixos ainda ficam a 70° um do outro.
+
+### 5.12 Protocolo dos artigos no AFLW2000-3D
+
+Antes de calcular as métricas, o benchmark foi comparado com o protocolo de dois artigos de referência em pose de cabeça, lidos no texto original:
+
+| Ponto | Hopenet (Ruiz et al., 2018) | 6DRepNet (Hempel et al., 2022) |
+|---|---|---|
+| Filtro de ângulos | descarta fotos com algum ângulo fora de ±99°: *"Only 31 images are not used from the 2000 images"* (sobram **1.969**) | mantém só fotos com ângulos entre −99° e 99°, *"for a fair comparison"* com os outros métodos |
+| Recorte do rosto | as fotos do AFLW2000 já vêm *"cropped around the face"*, e os detectores rodam na foto inteira | — |
+| Métrica | MAE de yaw, pitch e roll, e a média dos três | MAE dos ângulos de Euler, *"the standard evaluation metric"* |
+| *Gimbal lock* | — | citado como motivo para não usar ângulos de Euler na saída da rede |
+
+**Referência para o MediaPipe:** o Hopenet também mediu métodos que, como o MediaPipe, calculam a pose a partir de pontos do rosto. MAE médio no AFLW2000: **3DDFA 7,4°**, **FAN 9,1°**, **Dlib 15,8°**, e até os 68 pontos anotados do próprio dataset dão **8,7°**. Um MAE do MediaPipe nessa faixa estaria dentro do esperado para esse tipo de método.
+
+**Como o benchmark se posiciona em relação ao protocolo:**
+
+- **Filtro de ±99°** *(proposto; decisão no cálculo do MAE)*: é a convenção dos artigos e deixa o resultado comparável com a tabela acima. Se for adotado, as fotos descartadas serão contadas e informadas, sem sumir sem registro.
+- **MAE por ângulo e a média dos três**, como nos artigos. O **RMSE** não aparece nesses artigos e é um acréscimo deste projeto, pelo motivo do passo 5.2: ele mostra os erros grandes que mais prejudicam o guardrail.
+- **Fotos sem rosto detectado:** os artigos não dizem como contam as falhas dos detectores de pontos. O projeto mantém as categorias do passo 5.6 (taxa de detecção e não detectadas dentro ou fora do limite), que são o que interessa para um guardrail.
+- **Foto com mais de um rosto:** os artigos não tratam do caso. O critério do passo 5.10 (o nariz mais perto do nariz anotado) continua.
+
 ---
 
 ## Estrutura
@@ -516,7 +552,7 @@ As coordenadas do MediaPipe vêm normalizadas (de 0 a 1) e foram multiplicadas p
 ```text
 images_positions/
 ├── data/       # imagens de teste e AFLW2000-3D (não versionado)
-├── docs/       # ilustrações e a animação da matriz de rotação
+├── docs/       # ilustrações e animações interativas (matriz de rotação, ângulos com sinal, gimbal lock)
 ├── models/     # face_landmarker.task (não versionado)
 └── scripts/    # scripts numerados, um por etapa
 ```
@@ -538,6 +574,11 @@ images_positions/
 - [MediaPipe Face Landmarker: visão geral](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker)
 - [MediaPipe Face Landmarker: guia Python](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker/python)
 - [MediaPipe API Python: `FaceLandmarkerResult`](https://developers.google.com/edge/api/mediapipe/python/mp/tasks/vision/FaceLandmarkerResult)
+
+**Protocolo de avaliação no AFLW2000-3D (passo 5.12):**
+
+- [Ruiz, Chong e Rehg, *Fine-Grained Head Pose Estimation Without Keypoints* (Hopenet), CVPRW 2018](https://arxiv.org/abs/1710.00925)
+- [Hempel, Abdelrahman e Al-Hamadi, *6D Rotation Representation for Unconstrained Head Pose Estimation* (6DRepNet), ICIP 2022](https://arxiv.org/abs/2202.12555)
 
 **Normas e limites de pose (passo 5.5):**
 

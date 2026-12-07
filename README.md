@@ -699,6 +699,41 @@ MAE médio: 4.25°
 
 Com 17 fotos o resultado ainda não permite conclusões. Os números definitivos virão com as 2.000 fotos.
 
+### 5.16 RMSE por ângulo *(em andamento)*
+
+**Em uma frase:** o RMSE também mede o erro médio em graus, mas eleva cada erro ao quadrado antes da média, e por isso os erros grandes pesam muito mais.
+
+A conta: eleva cada erro ao quadrado, tira a média e tira a raiz quadrada (que volta o resultado para graus).
+
+```python
+soma = 0
+for erro in erros_yaw:
+    soma += erro ** 2
+rmse_yaw = math.sqrt(soma / len(erros_yaw))
+```
+
+**Por que medir os dois:** duas listas de erros podem ter o mesmo MAE e RMSE diferentes:
+
+| Erros | MAE | RMSE |
+|---|---|---|
+| 3°, 3°, 3°, 3° | 3° | 3° |
+| 1°, 1°, 1°, 9° | 3° | 4,58° |
+
+O RMSE é sempre maior ou igual ao MAE, e só é igual quando todos os erros são iguais. Quanto maior a diferença entre os dois, mais erros grandes existem escondidos na média. Para o guardrail isso importa: um erro de 9° numa foto pode aprovar uma pose que deveria ser reprovada.
+
+**Cuidado no código:** o `soma = 0` é zerado antes de cada ângulo. Sem isso, o RMSE do pitch somaria também os quadrados do yaw, e o resultado sairia errado sem nenhuma mensagem de erro.
+
+Saída com as 20 primeiras fotos (17 detectadas):
+
+| Ângulo | MAE | RMSE | Diferença |
+|---|---|---|---|
+| Yaw | 3,14° | 5,07° | +1,9° |
+| Pitch | 5,72° | 7,40° | +1,7° |
+| Roll | 3,89° | 7,30° | **+3,4°** |
+| Média | 4,25° | 6,59° | |
+
+**O que o RMSE mostrou:** o roll tem a maior diferença. Os dois maiores erros de roll são a `image00004` (22,1°) e a `image00022` (17,7°), e as duas têm yaw real perto de −70°, quase de perfil. É o *gimbal lock* do passo 5.11: perto do perfil, pitch e roll se misturam. O MAE de roll (3,89°) escondia esses dois casos.
+
 ---
 
 ## Estrutura

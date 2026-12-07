@@ -636,6 +636,69 @@ A descartada é a `image00032` (pitch −300°, passo 5.11). Entre as 19, a `ima
 
 O arquivo fica em `data/`, que não é versionado: é resultado gerado, e qualquer pessoa o recria rodando `python scripts/05_benchmark_aflw2000.py`.
 
+### 5.14 Taxa de detecção *(em andamento)*
+
+Script: [`scripts/06_metricas_aflw2000.py`](scripts/06_metricas_aflw2000.py). Ele lê o JSON do `05` com `json.load` e calcula as métricas.
+
+**Em uma frase:** a taxa de detecção é a porcentagem das fotos avaliadas em que o MediaPipe encontrou o rosto.
+
+```python
+detectadas = 0
+for pose in poses:
+    if pose['Pitch_medido'] is not None:
+        detectadas += 1
+taxa = detectadas / len(poses) * 100
+```
+
+Decisões:
+
+- **`is not None`, e não `if pose['Pitch_medido']:`.** Um ângulo medido de `0.0` é um rosto de frente, e o `if` sozinho trataria esse zero como falso, contando o rosto como não detectado. O `is not None` só separa a ausência de medição. Basta olhar um dos três ângulos, porque o `05` põe `None` nos três juntos quando o MediaPipe não acha rosto.
+- **As descartadas ficam fora do total.** Elas saem pelo filtro de ±99° (passo 5.12) antes de o MediaPipe rodar: não há medição, então não há acerto nem falha para contar. Somá-las ao total faria cada anotação quebrada pesar como uma falha do modelo. Os artigos também calculam sobre as fotos que sobram depois do filtro.
+
+Saída com as 20 primeiras fotos (`LIMITE = 20` no `05`):
+
+```text
+Fotos avaliadas: 19 (1 descartadas pelo filtro de ±99°)
+Rosto detectado: 17 de 19 (89.5%)
+```
+
+As duas não detectadas são a `image00010` e a `image00036`, rostos de perfil com yaw perto de −68°.
+
+### 5.15 MAE por ângulo *(em andamento)*
+
+**Em uma frase:** o MAE (erro absoluto médio) diz quantos graus o MediaPipe errou, em média, sem importar se errou para mais ou para menos.
+
+Para cada foto detectada, o erro é `|medido − real|`, e o MAE é a média desses erros. O trecho do yaw (pitch e roll seguem o mesmo padrão):
+
+```python
+erros_yaw = []
+for pose in poses:
+    if pose['Yaw_medido'] is not None:
+        erros_yaw.append(abs(pose['Yaw_medido'] - pose['Yaw_real']))
+
+mae_yaw = sum(erros_yaw) / len(erros_yaw)
+
+mae_medio = (mae_yaw + mae_pitch + mae_roll) / 3
+```
+
+O **MAE médio** é a média dos três ângulos, o número que os artigos do passo 5.12 usam para comparar métodos (3DDFA 7,4°, FAN 9,1°, Dlib 15,8°).
+
+Decisões:
+
+- **`abs()` em cada erro, antes da média.** Sem ele, erros com sinais opostos se cancelam: um modelo que erra +20° numa foto e −20° em outra sairia com erro médio 0°.
+- **Só as fotos detectadas.** Sem medição não há erro para calcular. As fotos sem rosto já estão na taxa de detecção (passo 5.14), e as duas métricas são lidas juntas.
+
+Saída com as 20 primeiras fotos (17 detectadas):
+
+```text
+MAE Yaw: 3.14°
+MAE Pitch: 5.72°
+MAE Roll: 3.89°
+MAE médio: 4.25°
+```
+
+Com 17 fotos o resultado ainda não permite conclusões. Os números definitivos virão com as 2.000 fotos.
+
 ---
 
 ## Estrutura

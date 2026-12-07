@@ -2,6 +2,7 @@ from pathlib import Path
 from scipy.io import loadmat
 import mediapipe as mp
 import math
+import json
 
 BaseOptions = mp.tasks.BaseOptions
 FaceLandmarker = mp.tasks.vision.FaceLandmarker
@@ -72,5 +73,8 @@ with FaceLandmarker.create_from_options(options) as landmarker:
             'Yaw_medido': yaw_medido,
             'Roll_medido': roll_medido
         })
-print(*poses, sep='\n')
-print(f'Descartadas pelo filtro de ±99°: {descartadas}')
+
+output = Path('data/benchmark_aflw2000.json')
+with open(output,'w', encoding='utf-8') as f:
+    json.dump({'descartadas': descartadas, 'poses': poses}, f, indent=2, ensure_ascii=False)
+print(f'{len(poses)} poses salvas em {output}, {descartadas} descartadas')

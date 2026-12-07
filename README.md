@@ -592,6 +592,50 @@ Antes de calcular as métricas, o benchmark foi comparado com o protocolo de doi
 - **Fotos sem rosto detectado:** os artigos não dizem como contam as falhas dos detectores de pontos. O projeto mantém as categorias do passo 5.6 (taxa de detecção e não detectadas dentro ou fora do limite), que são o que interessa para um guardrail.
 - **Foto com mais de um rosto:** os artigos não tratam do caso. O critério do passo 5.10 (o nariz mais perto do nariz anotado) continua.
 
+### 5.13 Resultado salvo em JSON
+
+**Em uma frase:** o `05` mede as fotos e grava o resultado num arquivo, e o `06` (próximo passo) lê esse arquivo para calcular as métricas, sem rodar o MediaPipe de novo.
+
+```python
+saida = Path('data/benchmark_aflw2000.json')
+with open(saida, 'w', encoding='utf-8') as f:
+    json.dump({'descartadas': descartadas, 'poses': poses}, f, indent=2, ensure_ascii=False)
+```
+
+| Trecho | O que faz |
+|---|---|
+| `open(saida, 'w', ...)` | abre o arquivo para escrita. O `'w'` apaga o conteúdo anterior, então cada execução substitui o resultado inteiro (com `'a'`, as rodadas antigas se acumulariam e o JSON ficaria inválido) |
+| `encoding='utf-8'` | até o Python 3.14, o padrão depende do sistema (no Windows costuma ser `cp1252`). Escrito no código, o arquivo sai igual em qualquer máquina |
+| `json.dump(dados, f)` | transforma o dicionário em texto JSON e grava em `f`. O caminho de volta, no `06`, é o `json.load(f)` |
+| `indent=2` | uma chave por linha, para dar para ler o arquivo |
+| `ensure_ascii=False` | grava `°` e `ç` como são, em vez de `°` |
+
+**Por que separar medição e métricas em dois scripts:** medir as 2.000 fotos é a parte lenta. Com o resultado salvo, dá para recalcular e ajustar as métricas quantas vezes for preciso sem repetir a detecção.
+
+**Por que um dicionário com `descartadas` e `poses`:** o `06` precisa das duas coisas. As poses dão o MAE e o RMSE, e a contagem de descartadas é informada junto, como no protocolo do passo 5.12.
+
+**Rosto não detectado:** o `None` do Python vira `null` no JSON, e o `json.load` converte de volta para `None`. Com as 20 primeiras fotos (`LIMITE = 20`):
+
+```text
+19 poses salvas em data/benchmark_aflw2000.json, 1 descartadas
+```
+
+A descartada é a `image00032` (pitch −300°, passo 5.11). Entre as 19, a `image00010` e a `image00036` aparecem assim:
+
+```json
+{
+  "nome_arquivo": "image00010.jpg",
+  "Pitch_real": -50.54458148082077,
+  "Yaw_real": -68.64054613955508,
+  "Roll_real": -59.20797293349743,
+  "Pitch_medido": null,
+  "Yaw_medido": null,
+  "Roll_medido": null
+}
+```
+
+O arquivo fica em `data/`, que não é versionado: é resultado gerado, e qualquer pessoa o recria rodando `python scripts/05_benchmark_aflw2000.py`.
+
 ---
 
 ## Estrutura

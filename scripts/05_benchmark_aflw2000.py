@@ -18,7 +18,7 @@ options = FaceLandmarkerOptions(
 
 pasta = Path('data/AFLW2000-3D/AFLW2000')
 arquivos = sorted(pasta.glob('*.mat'))
-LIMITE = 20
+LIMITE = None
 
 
 poses = []

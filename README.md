@@ -734,6 +734,46 @@ Saída com as 20 primeiras fotos (17 detectadas):
 
 **O que o RMSE mostrou:** o roll tem a maior diferença. Os dois maiores erros de roll são a `image00004` (22,1°) e a `image00022` (17,7°), e as duas têm yaw real perto de −70°, quase de perfil. É o *gimbal lock* do passo 5.11: perto do perfil, pitch e roll se misturam. O MAE de roll (3,89°) escondia esses dois casos.
 
+### 5.17 Resultado com as 1.969 fotos
+
+Com `LIMITE = None` no `05`, o benchmark roda no dataset inteiro:
+
+```bash
+python scripts/05_benchmark_aflw2000.py   # mede e grava o JSON
+python scripts/06_metricas_aflw2000.py    # calcula as métricas
+```
+
+```text
+Fotos avaliadas: 1969 (31 descartadas pelo filtro de ±99°)
+Rosto detectado: 1750 de 1969 (88.9%)
+```
+
+| Ângulo | MAE | RMSE |
+|---|---|---|
+| Yaw | 3,82° | 5,88° |
+| Pitch | 6,95° | 10,80° |
+| Roll | 4,26° | 7,95° |
+| **Média** | **5,01°** | **8,21°** |
+
+**As contagens conferem com o protocolo e com as medições anteriores:**
+
+- **1.969 avaliadas e 31 descartadas:** o mesmo número do Hopenet (*"Only 31 images are not used from the 2000 images"*), então o filtro de ±99° está igual ao dos artigos.
+- **1.750 detectadas:** a contagem do passo 5.10 deu 1.755 fotos com rosto nas 2.000. Tirando as 5 detectadas que o filtro descarta (passo 5.12), sobram 1.750.
+
+**O pitch é o ângulo com mais erro:** é o maior MAE e o maior RMSE. O RMSE de 10,80°, bem acima do MAE, indica erros grandes em parte das fotos.
+
+**Comparação com os artigos (MAE médio no AFLW2000):**
+
+| Método | MAE médio |
+|---|---|
+| **MediaPipe (este projeto)** | **5,01°** |
+| 3DDFA | 7,4° |
+| 68 pontos anotados do dataset | 8,7° |
+| FAN | 9,1° |
+| Dlib | 15,8° |
+
+**Ressalva:** o MAE do MediaPipe é calculado só sobre as 1.750 fotos em que ele encontrou o rosto. As 219 não detectadas tendem a ser as mais difíceis (rostos de perfil, passo 5.11), e os artigos não dizem como contaram as falhas dos detectores (passo 5.12). Por isso, a comparação indica que o MediaPipe está na faixa dos métodos baseados em pontos do rosto, mas não prova que ele é melhor que eles. A próxima etapa separa a detecção e o erro pela faixa de yaw, para medir o desempenho na faixa de poses que interessa ao guardrail.
+
 ---
 
 ## Estrutura

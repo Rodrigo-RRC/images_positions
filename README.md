@@ -507,6 +507,40 @@ As coordenadas do MediaPipe vêm normalizadas (de 0 a 1) e foram multiplicadas p
 
 **Decisão:** o critério vem do dataset, e não de uma regra inventada (como "o maior rosto"). O MediaPipe passa a devolver vários rostos, e o benchmark usa **aquele cujo nariz está mais perto do nariz anotado no `.mat`**. Na `image00006`, o erro de yaw cai de 59° para 8,8°: o erro de 59° vinha do rosto errado, não de uma medição ruim.
 
+**Em uma frase:** a foto tem duas pessoas, e o código mede a distância do nariz de cada uma até o nariz anotado no dataset e fica com a mais perto.
+
+**O trecho do código** ([`scripts/05_benchmark_aflw2000.py`](scripts/05_benchmark_aflw2000.py)):
+
+```python
+x_ref = mat['pt3d_68'][0][30]       # nariz anotado no .mat, em pixels
+y_ref = mat['pt3d_68'][1][30]
+
+melhor = None                       # posição do rosto escolhido (0, 1, ...)
+menor_dist = None
+for i in range(len(result.face_landmarks)):
+    nariz = result.face_landmarks[i][1]          # nariz do rosto i no MediaPipe
+    dist = math.hypot(nariz.x * mp_image.width - x_ref,
+                      nariz.y * mp_image.height - y_ref)
+    if menor_dist is None or dist < menor_dist:
+        melhor = i
+        menor_dist = dist
+
+r = result.facial_transformation_matrixes[melhor][:3, :3]   # matriz do rosto escolhido
+```
+
+| Nome | O que é |
+|---|---|
+| `result.face_landmarks[i]` | os 478 pontos do rosto `i` encontrados pelo MediaPipe |
+| `result.face_landmarks[i][1]` | a ponta do nariz: **ponto 1** no padrão de 478 do MediaPipe |
+| `mat['pt3d_68'][0][30]`, `[1][30]` | x e y da ponta do nariz anotada: **ponto 31** no padrão de 68 do dataset (posição 30, porque a contagem começa em 0) |
+| `nariz.x * mp_image.width` | o MediaPipe dá a posição como fração da foto (de 0 a 1), e multiplicar pela largura converte para pixels, a mesma unidade do `.mat` |
+| `math.hypot(dx, dy)` | distância em linha reta entre os dois narizes |
+| `melhor` | a posição do rosto mais perto na lista, usada para pegar a matriz certa |
+
+Com um rosto só na foto, o laço roda uma vez e `melhor` vale 0, então o resultado é o mesmo de antes.
+
+**Quantos rostos pedir (`num_faces`):** o valor foi medido, e não escolhido no chute. Com `num_faces=10`, o MediaPipe encontrou nas 2.000 fotos no máximo **2 rostos** por foto: 1.739 fotos com um rosto, 16 com dois e 245 sem nenhum. Por isso o benchmark usa `num_faces=2`, que cobre todos os casos do dataset.
+
 > **No guardrail a regra é outra:** foto de documento deve ter uma pessoa só. O benchmark escolhe o rosto anotado para medir o erro do modelo, mas o guardrail poderá reprovar fotos com mais de um rosto, assim como reprova fotos sem rosto (passo 3).
 
 ### 5.11 Rostos de perfil e *gimbal lock*
@@ -540,7 +574,20 @@ Antes de calcular as métricas, o benchmark foi comparado com o protocolo de doi
 
 **Como o benchmark se posiciona em relação ao protocolo:**
 
-- **Filtro de ±99°** *(proposto; decisão no cálculo do MAE)*: é a convenção dos artigos e deixa o resultado comparável com a tabela acima. Se for adotado, as fotos descartadas serão contadas e informadas, sem sumir sem registro.
+- **Filtro de ±99°: adotado.** É a convenção dos artigos e deixa o resultado comparável com a tabela acima. As fotos descartadas são contadas e informadas, sem sumir sem registro.
+  - **Em uma frase:** o filtro tira as fotos com gabarito quebrado, para elas não estragarem a média. O benchmark compara a resposta do MediaPipe com o gabarito (o ângulo anotado no `.mat`). Se o gabarito diz 894°, um ângulo que nenhuma cabeça faz, a diferença não mede erro do modelo:
+
+    | Foto | Erro do MediaPipe |
+    |---|---|
+    | A | 5° |
+    | B | 5° |
+    | `image04157` (pitch anotado 894°, medido ~10°) | 884° |
+    | **MAE** | **298°** |
+
+    O modelo errou 5° nas fotos com gabarito bom, mas a média diz 298°.
+  - **Por que 99 e não 90:** o número veio do Hopenet (*"since our method bins angles in the ±99° range"*): a rede dele escolhe faixas de ângulo que vão de −99° a +99°. Não há motivo físico. Os artigos seguintes mantiveram o 99 para medir todos no mesmo conjunto de 1.969 fotos, e o projeto faz o mesmo para comparar o MediaPipe com eles.
+  - **Por que filtrar, se o MediaPipe já não acha o rosto nessas fotos?** O `None` olha o lado **medido** (o modelo achou um rosto?); o filtro olha o lado **real** (a anotação é confiável?). Das 31 fotos fora de ±99°, o MediaPipe **detecta 5**, e sem o filtro elas entrariam no MAE. A `image04157`, por exemplo, tem pitch anotado de 894° e roll de −951°: uma foto só estragaria a média das 2.000 com um erro da anotação, não do modelo. As outras 26 cairiam na contagem de não detectadas com uma pose real em que não dá para confiar.
+  - **No código**, as fotos filtradas são puladas com `continue` (não entram em `poses`) e contadas em `descartadas`. Os arquivos continuam na pasta.
 - **MAE por ângulo e a média dos três**, como nos artigos. O **RMSE** não aparece nesses artigos e é um acréscimo deste projeto, pelo motivo do passo 5.2: ele mostra os erros grandes que mais prejudicam o guardrail.
 - **Fotos sem rosto detectado:** os artigos não dizem como contam as falhas dos detectores de pontos. O projeto mantém as categorias do passo 5.6 (taxa de detecção e não detectadas dentro ou fora do limite), que são o que interessa para um guardrail.
 - **Foto com mais de um rosto:** os artigos não tratam do caso. O critério do passo 5.10 (o nariz mais perto do nariz anotado) continua.

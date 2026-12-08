@@ -861,10 +861,26 @@ Antes de tirar conclusões do benchmark, a documentação do MediaPipe foi confe
 
 ```text
 images_positions/
-├── data/       # imagens de teste e AFLW2000-3D (não versionado)
-├── docs/       # ilustrações, animações interativas (matriz de rotação, ângulos com sinal, gimbal lock) e gráficos do benchmark
-├── models/     # face_landmarker.task (não versionado)
-└── scripts/    # scripts numerados, um por etapa
+├── data/                              # não versionado
+│   ├── AFLW2000-3D/                   # dataset do benchmark (passo 5.6)
+│   ├── benchmark_aflw2000.json        # resultado do 05, lido pelo 06
+│   └── *.jpg                          # imagens de teste
+├── docs/
+│   ├── img/pitch-yaw-roll.svg         # ilustração dos três ângulos
+│   ├── matriz-rotacao.html            # animação: matriz de rotação
+│   ├── angulos-com-sinal.html         # animação: sinal dos ângulos
+│   ├── gimbal-lock.html               # animação: gimbal lock
+│   └── real_x_medido_*.png            # gráficos do benchmark (yaw, pitch, roll)
+├── models/                            # não versionado
+│   └── face_landmarker.task           # modelo do MediaPipe (passo 2)
+└── scripts/
+    ├── 00_baixar_dataset_aflw2000-3d.py   # baixa o AFLW2000-3D
+    ├── 01_detectar_landmarks.py           # rosto e 478 pontos
+    ├── 02_calcular_angulos.py             # pitch, yaw e roll
+    ├── 03_ler_pose_aflw2000.py            # lê a pose de um .mat
+    ├── 04_buscar_poses_aflw2000.py        # busca fotos com yaw ou roll grande
+    ├── 05_benchmark_aflw2000.py           # pose real × medida, grava o JSON
+    └── 06_metricas_aflw2000.py            # taxa de detecção, MAE, RMSE e gráficos
 ```
 
 ## Roteiro

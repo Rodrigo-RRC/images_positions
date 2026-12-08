@@ -59,10 +59,10 @@ OSError: libGLESv2.so.2: cannot open shared object file: No such file or directo
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install mediapipe kagglehub scipy
+pip install mediapipe kagglehub scipy matplotlib
 ```
 
-- `kagglehub` baixa o dataset do benchmark (passo 5.6); `scipy` lê as anotações dele, que vêm em arquivos `.mat` do MATLAB (passo 5.7).
+- `kagglehub` baixa o dataset do benchmark (passo 5.6); `scipy` lê as anotações dele, que vêm em arquivos `.mat` do MATLAB (passo 5.7); `matplotlib` desenha os gráficos do benchmark (passo 5.18). O `matplotlib` já vem como dependência do `mediapipe`, mas fica explícito porque o projeto o usa diretamente.
 
 O `mediapipe` já instala as dependências de que o projeto precisa, entre elas `numpy` e `opencv-contrib-python`.
 
@@ -385,7 +385,7 @@ Sem rosto detectado não existe ângulo medido, então não há erro a calcular.
 
 - **Por que "dentro do limite" não conta como erro:** os limites do guardrail (no máximo ±20°) estão bem dentro da faixa de projeto do detector, então a pose não explica a falha. Sobram duas causas: foto ruim (escura, borrada, rosto coberto, limitações citadas no model card) ou erro do modelo. O AFLW2000-3D anota só a pose, não a qualidade da foto, então o benchmark sozinho não separa os dois casos. Se essa categoria for grande, alguns exemplos serão inspecionados localmente (sem publicar as imagens).
 - **"Dentro do limite" depende do perfil:** um yaw real de 10° está dentro no perfil *cadastro* (±15°) e fora no perfil *documento* (±5°). A separação é feita para cada perfil.
-- **Métricas:** taxa de detecção (fotos com rosto encontrado ÷ 2.000), MAE e RMSE.
+- **Métricas:** taxa de detecção (fotos com rosto encontrado ÷ fotos avaliadas, depois do filtro de ±99° do passo 5.12), MAE e RMSE.
 
 ### 5.7 Lendo a pose real de uma foto
 
@@ -474,7 +474,7 @@ As faixas são escolhas de bom senso, não de norma: o importante é yaw clarame
 
 A confirmação definitiva virá do benchmark completo: no gráfico de ângulo real × ângulo medido, os pontos subindo na diagonal indicam o mesmo sinal, e descendo, sinal invertido.
 
-### 5.9 Pose real × pose medida *(em andamento)*
+### 5.9 Pose real × pose medida
 
 Script: [`scripts/05_benchmark_aflw2000.py`](scripts/05_benchmark_aflw2000.py). Ele junta o laço do `04` (pose real) com o cálculo do `02` (pose medida) e guarda, para cada foto, um dicionário numa lista:
 
@@ -638,7 +638,7 @@ A descartada é a `image00032` (pitch −300°, passo 5.11). Entre as 19, a `ima
 
 O arquivo fica em `data/`, que não é versionado: é resultado gerado, e qualquer pessoa o recria rodando `python scripts/05_benchmark_aflw2000.py`.
 
-### 5.14 Taxa de detecção *(em andamento)*
+### 5.14 Taxa de detecção
 
 Script: [`scripts/06_metricas_aflw2000.py`](scripts/06_metricas_aflw2000.py). Ele lê o JSON do `05` com `json.load` e calcula as métricas.
 
@@ -666,7 +666,7 @@ Rosto detectado: 17 de 19 (89.5%)
 
 As duas não detectadas são a `image00010` e a `image00036`, rostos de perfil com yaw perto de −68°.
 
-### 5.15 MAE por ângulo *(em andamento)*
+### 5.15 MAE por ângulo
 
 **Em uma frase:** o MAE (erro absoluto médio) diz quantos graus o MediaPipe errou, em média, sem importar se errou para mais ou para menos.
 
@@ -699,9 +699,9 @@ MAE Roll: 3.89°
 MAE médio: 4.25°
 ```
 
-Com 17 fotos o resultado ainda não permite conclusões. Os números definitivos virão com as 2.000 fotos.
+Com 17 fotos o resultado ainda não permite conclusões. Os números com o dataset inteiro estão no passo 5.17.
 
-### 5.16 RMSE por ângulo *(em andamento)*
+### 5.16 RMSE por ângulo
 
 **Em uma frase:** o RMSE também mede o erro médio em graus, mas eleva cada erro ao quadrado antes da média, e por isso os erros grandes pesam muito mais.
 
@@ -774,7 +774,86 @@ Rosto detectado: 1750 de 1969 (88.9%)
 | FAN | 9,1° |
 | Dlib | 15,8° |
 
-**Ressalva:** o MAE do MediaPipe é calculado só sobre as 1.750 fotos em que ele encontrou o rosto. As 219 não detectadas tendem a ser as mais difíceis (rostos de perfil, passo 5.11), e os artigos não dizem como contaram as falhas dos detectores (passo 5.12). Por isso, a comparação indica que o MediaPipe está na faixa dos métodos baseados em pontos do rosto, mas não prova que ele é melhor que eles. A próxima etapa separa a detecção e o erro pela faixa de yaw, para medir o desempenho na faixa de poses que interessa ao guardrail.
+**Ressalva:** o MAE do MediaPipe é calculado só sobre as 1.750 fotos em que ele encontrou o rosto. As 219 não detectadas tendem a ser as mais difíceis (rostos de perfil, passo 5.11), e os artigos não dizem como contaram as falhas dos detectores (passo 5.12). Por isso, a comparação indica que o MediaPipe está na faixa dos métodos baseados em pontos do rosto, mas não prova que ele é melhor que eles.
+
+### 5.18 Gráficos: ângulo real × ângulo medido
+
+Esta seção responde à segunda pergunta do passo 5.1: *em que faixa de ângulos o MediaPipe é confiável?*
+
+**Em uma frase:** cada foto detectada vira um ponto (ângulo real, ângulo medido). Se o MediaPipe acertasse tudo, todos os pontos cairiam na diagonal, e a distância de cada ponto até ela é o erro daquela foto.
+
+<p align="center"><img src="docs/real_x_medido_yaw.png" alt="Yaw real × yaw medido, com as faixas de ± MAE e ± RMSE" width="520"></p>
+<p align="center"><img src="docs/real_x_medido_pitch.png" alt="Pitch real × pitch medido, com as faixas de ± MAE e ± RMSE" width="520"></p>
+<p align="center"><img src="docs/real_x_medido_roll.png" alt="Roll real × roll medido, com as faixas de ± MAE e ± RMSE" width="520"></p>
+
+**Como ler:**
+
+| Elemento | O que mostra |
+|---|---|
+| ponto azul | uma foto: o ângulo real (`.mat`) no eixo horizontal e o medido (MediaPipe) no vertical |
+| diagonal cinza tracejada | medido = real, o acerto perfeito |
+| faixa vermelha pontilhada | diagonal ± MAE: o erro típico. Quanto mais "gorda" a nuvem, mais larga a faixa |
+| faixa laranja (traço e ponto) | diagonal ± RMSE. Fica sempre por fora da vermelha, e quanto mais por fora, mais erros grandes existem |
+
+**Como as linhas são desenhadas** ([`scripts/06_metricas_aflw2000.py`](scripts/06_metricas_aflw2000.py)), no exemplo do yaw:
+
+```python
+fig, eixo = plt.subplots(figsize=(7, 7))
+eixo.scatter(reais, medidos, s=5, alpha=0.4)
+eixo.plot([-90, 90], [-90, 90], color='gray', linestyle='--')
+eixo.plot([-90, 90], [-90 + mae_yaw, 90 + mae_yaw], color='red', linestyle=':', label=f'± MAE ({mae_yaw:.1f}°)')
+eixo.plot([-90, 90], [-90 - mae_yaw, 90 - mae_yaw], color='red', linestyle=':')
+eixo.plot([-90, 90], [-90 + rmse_yaw, 90 + rmse_yaw], color='orange', linestyle='-.', label=f'± RMSE ({rmse_yaw:.1f}°)')
+eixo.plot([-90, 90], [-90 - rmse_yaw, 90 - rmse_yaw], color='orange', linestyle='-.')
+eixo.set_aspect('equal')
+fig.savefig('docs/real_x_medido_yaw.png', dpi=150)
+```
+
+- A linha do MAE é a diagonal deslocada para cima e para baixo: somar o MAE só ao **y** (medido) sobe a linha inteira, que continua paralela.
+- `alpha=0.4` deixa os pontos meio transparentes, e onde muitos se sobrepõem a cor fica mais escura.
+- `set_aspect('equal')` dá o mesmo tamanho a 1° nos dois eixos. Sem isso, a diagonal não sai a 45°.
+- Um gráfico por arquivo, e não os três lado a lado, para cada um ficar grande o bastante para ser lido.
+
+**O que os gráficos mostram:**
+
+| Ângulo | ± MAE | ± RMSE | Fotos dentro de ± MAE | Fotos dentro de ± RMSE |
+|---|---|---|---|---|
+| Yaw | 3,8° | 5,9° | 65% | 80% |
+| Pitch | 7,0° | 10,8° | 68% | 83% |
+| Roll | 4,3° | 8,0° | 73% | 86% |
+
+- **Yaw:** a nuvem mais fina, colada na diagonal de −75° a +75°.
+- **Pitch:** a nuvem mais "gorda", com a maior parte das fotos entre −25° e +25°. O MediaPipe também não mede inclinações grandes: o pitch medido vai só de −32° a +44°, enquanto o pitch real das mesmas fotos vai de −67° a +70°.
+- **Roll:** a nuvem é fina, mas tem pontos soltos longe dela. Por isso o RMSE (8,0°) fica quase no dobro do MAE (4,3°).
+
+**Por que estes gráficos, e não barras com o erro por faixa:** a primeira versão usava barras com o MAE de cada faixa de 10° e retas horizontais nos limites do guardrail. As retas não faziam sentido: o limite de ±5° é um limite do **ângulo da cabeça**, e não do erro, então comparar a altura de uma barra de erro com os 5° só comparava dois números que, por acaso, estão os dois em graus. No gráfico real × medido, os dois eixos são ângulos, e o erro aparece direto, como a distância até a diagonal.
+
+O `06` também imprime no terminal o MAE e o RMSE por faixa de 10° do ângulo medido, como apoio para a leitura dos gráficos.
+
+**Para o guardrail:** a margem de segurança vai usar o **RMSE**, e não o MAE. Com o MAE, cerca de 1 foto em cada 3 erra mais do que a margem. Com o RMSE, ficam de fora de 14% a 20%. O MAE continua servindo para comparar com os artigos (passo 5.17).
+
+### 5.19 O que a documentação do MediaPipe diz sobre a precisão da pose
+
+Antes de tirar conclusões do benchmark, a documentação do MediaPipe foi conferida (dezembro de 2026) para saber o que o Google promete sobre a matriz de pose.
+
+| Ponto | O que a fonte diz | Fonte |
+|---|---|---|
+| Para que serve a matriz | *"transformation matrices to perform the transformations required for effects rendering"*; usos citados: *"apply facial filters and effects, and create virtual avatars"* | [Face Landmarker: visão geral](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) |
+| Para que serve o modelo de pontos | *"The primary intended application is AR entertainment"* (realidade aumentada para entretenimento) | *model card* do Face Mesh V2 |
+| O que o *model card* mede | erro dos 478 pontos do rosto: 2,62% da distância entre os olhos, em 1.700 amostras de 17 regiões do mundo. Nada sobre a pose | *model card* do Face Mesh V2 |
+| Precisão dos ângulos (pitch, yaw, roll) em graus | **não é informada** na página oficial nem nos três *model cards* | todas as fontes desta tabela |
+| Fora do escopo | *"This model is not intended for human life-critical decisions"*; *"Predicted face landmarks do not provide facial recognition or identification"* | *model card* do Face Mesh V2 |
+| Fora do escopo | *"Any form of surveillance or identity recognition is explicitly out of scope and not enabled by this technology"* | *model card* do BlazeFace (detector de rosto) |
+| Rostos que o modelo não atende | *"looking away from the camera (more than 80°)"*, *"inclined from the vertical orientation (more than 8°)"*, *"only partially visible (less than 50% of the face)"* | *model card* do Face Mesh V2 |
+
+**Sobre as fontes:** a página oficial do Google aponta, na coluna *Model Cards*, para o [repositório do modelo no Hugging Face](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker). Esse repositório guarda os PDFs originais dos *model cards*, assinados por autores do Google. Os trechos acima foram conferidos **no texto dos PDFs** ([Face Mesh V2](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf), de 15/09/2022, e [BlazeFace Short Range](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/MediaPipe%20BlazeFace%20Model%20Card%20%28Short%20Range%29.pdf)), e não só no resumo da página do repositório.
+
+**O que isso muda na leitura do benchmark:**
+
+- O Google apresenta a matriz como ferramenta para **efeitos visuais** e **não publica a precisão dos ângulos**. Usar o MediaPipe para verificar a pose de uma foto de documento é um uso que ele não promete nem valida. Este benchmark mede justamente o que a documentação não informa.
+- **O que os dados permitem afirmar:** contra as anotações do AFLW2000-3D, o MediaPipe difere em média 3,8° no yaw, 7,0° no pitch e 4,3° no roll (passo 5.17).
+- **O que os dados não permitem afirmar:** que o MediaPipe atende ou não atende aos ±5° do perfil *documento*. As anotações do AFLW2000-3D vêm de um modelo 3D ajustado à foto, e não de um sensor, e também têm erro: os artigos citam 8,7° de erro médio para a pose calculada com os 68 pontos anotados do próprio dataset (passo 5.12). As fotos também não são de documento: são imagens da internet, de 450×450 pixels, com poses e luz quaisquer. Parte da diferença medida pode ser erro do gabarito, e não do MediaPipe.
+- **Para uma resposta firme sobre o perfil *documento*:** seria preciso um gabarito medido com mais precisão, como um dataset com pose medida por sensor ou fotos tiradas em ângulos controlados.
 
 ---
 
@@ -783,7 +862,7 @@ Rosto detectado: 1750 de 1969 (88.9%)
 ```text
 images_positions/
 ├── data/       # imagens de teste e AFLW2000-3D (não versionado)
-├── docs/       # ilustrações e animações interativas (matriz de rotação, ângulos com sinal, gimbal lock)
+├── docs/       # ilustrações, animações interativas (matriz de rotação, ângulos com sinal, gimbal lock) e gráficos do benchmark
 ├── models/     # face_landmarker.task (não versionado)
 └── scripts/    # scripts numerados, um por etapa
 ```
@@ -810,6 +889,13 @@ images_positions/
 
 - [Ruiz, Chong e Rehg, *Fine-Grained Head Pose Estimation Without Keypoints* (Hopenet), CVPRW 2018](https://arxiv.org/abs/1710.00925)
 - [Hempel, Abdelrahman e Al-Hamadi, *6D Rotation Representation for Unconstrained Head Pose Estimation* (6DRepNet), ICIP 2022](https://arxiv.org/abs/2202.12555)
+
+**Documentação do MediaPipe sobre a pose (passo 5.19):**
+
+- [MediaPipe Face Landmarker: visão geral (finalidade da matriz de transformação)](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker)
+- [Repositório do Face Landmarker no Hugging Face (indicado pela página oficial)](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker)
+- [*Model card* do Face Mesh V2 (PDF, Google, 2022)](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf)
+- [*Model card* do BlazeFace Short Range (PDF, Google)](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/MediaPipe%20BlazeFace%20Model%20Card%20%28Short%20Range%29.pdf)
 
 **Normas e limites de pose (passo 5.5):**
 

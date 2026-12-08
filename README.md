@@ -167,6 +167,8 @@ O MediaPipe não devolve os ângulos prontos. Ele devolve uma **matriz de pose 4
 output_facial_transformation_matrixes=True   # o padrão é False
 ```
 
+> **Sem essa opção**, o MediaPipe continua encontrando o rosto e os 478 pontos, mas `result.facial_transformation_matrixes` volta como uma **lista vazia**. Acessar `result.facial_transformation_matrixes[0]` dá `IndexError: list index out of range`, e não há como calcular pitch, yaw e roll.
+
 A matriz fica em `result.facial_transformation_matrixes[0]` e diz quanto um rosto 3D padrão (o *canonical face model*) teve que ser **girado** e **deslocado** para coincidir com o rosto da foto:
 
 ```text
